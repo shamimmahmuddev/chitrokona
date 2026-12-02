@@ -1,6 +1,7 @@
-﻿import React from 'react';
+import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
+import PasswordReset from './components/PasswordReset.jsx';
 import './index.css';
 
 class ErrorBoundary extends React.Component {
@@ -32,8 +33,13 @@ class ErrorBoundary extends React.Component {
   }
 }
 
+const resetToken = new URLSearchParams(window.location.hash.slice(1)).get('reset-password');
+const isResetPage = window.location.pathname === '/reset-password' || resetToken !== null;
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <ErrorBoundary>
-    <App />
+    {isResetPage
+      ? <PasswordReset standalone token={resetToken} lang={localStorage.getItem('chitrokona_lang')} />
+      : <App />}
   </ErrorBoundary>
 );

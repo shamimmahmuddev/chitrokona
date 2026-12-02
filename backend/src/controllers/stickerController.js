@@ -1,4 +1,4 @@
-﻿import Sticker from '../models/Sticker.js';
+import Sticker from '../models/Sticker.js';
 
 const getFileUrl = (file) => {
   if (file.path && file.path.startsWith('http')) return file.path;
@@ -9,10 +9,7 @@ const getFileUrl = (file) => {
 export const getStickers = async (req, res) => {
   try {
     const { category, search } = req.query;
-    const query = {};
-    if (category && category !== 'All') query.category = category;
-    if (search) query.title = { $regex: search, $options: 'i' };
-    const stickers = await Sticker.find(query).sort({ createdAt: -1 });
+    const stickers = await Sticker.list({ category, search });
     res.json({ success: true, count: stickers.length, stickers });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -42,11 +39,7 @@ export const createSticker = async (req, res) => {
 export const updateStickerPhoto = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ success: false, message: 'Please select an image' });
-    const sticker = await Sticker.findByIdAndUpdate(
-      req.params.id,
-      { image: { url: getFileUrl(req.file), public_id: req.file.filename } },
-      { new: true }
-    );
+    const sticker = await Sticker.updatePhoto(req.params.id, { url: getFileUrl(req.file), public_id: req.file.filename });
     if (!sticker) return res.status(404).json({ success: false, message: 'Sticker not found' });
     res.json({ success: true, sticker });
   } catch (err) {
@@ -56,7 +49,7 @@ export const updateStickerPhoto = async (req, res) => {
 
 export const deleteSticker = async (req, res) => {
   try {
-    const sticker = await Sticker.findByIdAndDelete(req.params.id);
+    const sticker = await Sticker.remove(req.params.id);
     if (!sticker) return res.status(404).json({ success: false, message: 'Sticker not found' });
     res.json({ success: true, message: 'Sticker deleted' });
   } catch (err) {

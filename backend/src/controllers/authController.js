@@ -1,4 +1,5 @@
-﻿import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
 const signToken = (id) => jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '30d' });
@@ -11,8 +12,8 @@ export const register = async (req, res) => {
 
     let assignedRole = 'user';
     if (role === 'admin') {
-      const validSecret = process.env.ADMIN_SECRET || 'CHITRO2026';
-      if (adminSecret !== validSecret) {
+      const validSecret = process.env.ADMIN_SECRET;
+      if (!validSecret || adminSecret !== validSecret) {
         return res.status(403).json({ success: false, message: 'Invalid Admin Secret Code!' });
       }
       assignedRole = 'admin';
@@ -26,6 +27,9 @@ export const register = async (req, res) => {
       user: { id: user._id, name: user.name, email: user.email, role: user.role, phone: user.phone, address: user.address },
     });
   } catch (err) {
+    if (err.number === 2601 || err.number === 2627) {
+      return res.status(400).json({ success: false, message: 'Email already registered' });
+    }
     res.status(500).json({ success: false, message: err.message });
   }
 };
@@ -33,8 +37,8 @@ export const register = async (req, res) => {
 export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
-    const user = await User.findOne({ email });
-    if (!user || !(await user.comparePassword(password))) {
+    const user = await User.findOne({ email }, { includePassword: true });
+    if (!user || typeof password !== 'string' || !(await bcrypt.compare(password, user.passwordHash))) {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
     const token = signToken(user._id);
@@ -49,7 +53,3 @@ export const login = async (req, res) => {
 };
 
 export const getMe = async (req, res) => res.json(req.user || {});
-
-export const registerUser = async (req, res) => res.json({ message: 'registerUser ok', user: req.user || null });
-
-export const loginUser = async (req, res) => res.json({ message: 'loginUser ok', user: req.user || null });

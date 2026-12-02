@@ -1,51 +1,86 @@
-﻿import mongoose from 'mongoose';
+import { randomBytes } from 'node:crypto';
+import { query } from '../config/db.js';
 
-const orderSchema = new mongoose.Schema(
-  {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: false },
-    orderType: { type: String, enum: ['Retail', 'Custom', 'Bulk'], default: 'Retail' },
-    customerInfo: {
-      name: { type: String, required: true, trim: true },
-      phone: { type: String, required: true, trim: true },
-      email: { type: String, default: '', trim: true },
-      address: { type: String, required: true },
-      city: { type: String, default: 'Dhaka' },
-      note: { type: String, default: '' },
-    },
-    items: [
-      {
-        sticker: { type: mongoose.Schema.Types.ObjectId, ref: 'Sticker', required: false },
-        title: { type: String, required: true },
-        image: { type: String, required: true },
-        price: { type: Number, required: true },
-        quantity: { type: Number, required: true, min: 1, default: 1 },
-        size: { type: String, default: '3x3 inch' },
-        finish: { type: String, default: 'Matte' },
-        isCustom: { type: Boolean, default: false },
-      },
-    ],
-    paymentInfo: {
-      method: { type: String, enum: ['bKash', 'Nagad', 'Rocket', 'COD'], default: 'COD' },
-      transactionId: { type: String, default: '' },
-      senderNumber: { type: String, default: '' },
-      screenshotUrl: { type: String, default: '' },
-      paymentStatus: {
-        type: String,
-        enum: ['Unpaid', 'Pending Verification', 'Paid', 'Failed'],
-        default: 'Unpaid',
-      },
-    },
-    subtotal: { type: Number, required: true },
-    discount: { type: Number, default: 0 },
-    deliveryCharge: { type: Number, default: 60 },
-    totalAmount: { type: Number, required: true },
-    orderStatus: {
-      type: String,
-      enum: ['Pending', 'Confirmed', 'Printing', 'Shipped', 'Delivered', 'Cancelled'],
-      default: 'Pending',
-    },
+const orderStatuses = ['Pending', 'Confirmed', 'Printing', 'Shipped', 'Delivered', 'Cancelled'];
+const paymentStatuses = ['Unpaid', 'Pending Verification', 'Paid', 'Failed'];
+
+function toOrder({ id, userId, details, createdAt, updatedAt, userName, userEmail, userPhone }) {
+  const user = userName === undefined ? userId :
+    userId ? { _id: userId, name: userName, email: userEmail, phone: userPhone } : null;
+  return { _id: id, ...(user === null && userName === undefined ? {} : { user }), ...JSON.parse(details), createdAt, updatedAt };
+}
+
+export default {
+  async create({ user, orderType, customerInfo, items, paymentInfo, subtotal, discount, deliveryCharge, totalAmount }) {
+    const customer = {
+      name: customerInfo.name.trim(), phone: customerInfo.phone.trim(), address: customerInfo.address,
+      city: customerInfo.city ?? 'Dhaka', email: customerInfo.email?.trim() ?? '', note: customerInfo.note ?? '',
+    };
+    const payment = {
+      method: paymentInfo.method ?? 'COD', transactionId: paymentInfo.transactionId ?? '',
+      senderNumber: paymentInfo.senderNumber ?? '', screenshotUrl: paymentInfo.screenshotUrl ?? '',
+      paymentStatus: paymentInfo.paymentStatus ?? 'Unpaid',
+      ...(paymentInfo.isDemo === true ? { isDemo: true } : {}),
+    };
+    if (!['Retail', 'Custom', 'Bulk'].includes(orderType) ||
+        !['bKash', 'Nagad', 'Rocket', 'COD', 'Card'].includes(payment.method) ||
+        !paymentStatuses.includes(payment.paymentStatus) ||
+        !customer.name || !customer.phone || typeof customer.address !== 'string' || !customer.address ||
+        ![subtotal, discount, deliveryCharge, totalAmount].every(Number.isFinite) ||
+        !Array.isArray(items) || !items.length) {
+      throw new Error('Invalid order details');
+    }
+    const orderItems = items.map(({ sticker, title, image, price, quantity = 1, size = '3x3 inch', finish = 'Matte', isCustom = false }) => {
+      price = price == null ? NaN : Number(price);
+      quantity = Number(quantity);
+      if (typeof title !== 'string' || !title || typeof image !== 'string' || !image ||
+          !Number.isFinite(price) || !Number.isFinite(quantity) || quantity < 1) {
+        throw new Error('Invalid order item');
+      }
+      return {
+        _id: randomBytes(12).toString('hex'), sticker, title, image, price, quantity, size, finish, isCustom,
+      };
+    });
+    const [row] = await query(`
+      INSERT INTO dbo.Orders (id, userId, details) OUTPUT inserted.*
+      VALUES (@id, @userId, @details)
+    `, {
+      id: randomBytes(12).toString('hex'), userId: user ?? null,
+      details: JSON.stringify({
+        orderType, customerInfo: customer, items: orderItems, paymentInfo: payment,
+        subtotal, discount, deliveryCharge, totalAmount, orderStatus: 'Pending',
+      }),
+    });
+    return toOrder(row);
   },
-  { timestamps: true }
-);
 
-export default mongoose.model('Order', orderSchema);
+  async listForUser(userId) {
+    const rows = await query('SELECT * FROM dbo.Orders WHERE userId = @userId ORDER BY createdAt DESC', { userId });
+    return rows.map(toOrder);
+  },
+
+  async listAll() {
+    const rows = await query(`
+      SELECT o.*, u.name AS userName, u.email AS userEmail, u.phone AS userPhone
+      FROM dbo.Orders AS o LEFT JOIN dbo.Users AS u ON u.id = o.userId
+      ORDER BY o.createdAt DESC
+    `);
+    return rows.map(toOrder);
+  },
+
+  async updateStatus(id, { orderStatus, paymentStatus }) {
+    if ((orderStatus && !orderStatuses.includes(orderStatus)) ||
+        (paymentStatus && !paymentStatuses.includes(paymentStatus))) {
+      throw new Error('Invalid order or payment status');
+    }
+    const [row] = await query(`
+      UPDATE dbo.Orders
+      SET details = JSON_MODIFY(
+          JSON_MODIFY(details, '$.orderStatus', COALESCE(@orderStatus, JSON_VALUE(details, '$.orderStatus'))),
+          '$.paymentInfo.paymentStatus', COALESCE(@paymentStatus, JSON_VALUE(details, '$.paymentInfo.paymentStatus'))
+        ), updatedAt = SYSUTCDATETIME()
+      OUTPUT inserted.* WHERE id = @id
+    `, { id, orderStatus: orderStatus || null, paymentStatus: paymentStatus || null });
+    return row && toOrder(row);
+  },
+};

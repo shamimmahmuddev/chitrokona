@@ -1,4 +1,7 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import API from './api';
+import CommercePages, { CartPreview } from './components/CommercePages';
+import PasswordReset from './components/PasswordReset';
 import heroImg from './assets/hero.png';
 import ownerBikeImg from './assets/owner-bike.jpg';
 import { ChatGPTStudioModal, SettingsModal, UserDashboardModal } from './components/ProStudioModals';
@@ -11,185 +14,6 @@ const PHOTO_SIZES = [
   { id: '4x6', label: '4x6 inch', price: 110 },
   { id: '5x7', label: '5x7 inch', price: 150 },
   { id: 'a4', label: 'A4 Size', price: 220 }
-];
-
-const UNIVERSITY_IMAGES = [
-  'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=500&q=80',
-  'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?w=500&q=80',
-  'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=500&q=80',
-  'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=500&q=80',
-  'https://images.unsplash.com/photo-1515378791036-0648a3ef77b2?w=500&q=80',
-  'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=500&q=80'
-];
-
-const UNIVERSITY_TITLES = [
-  'Thesis Mode Activated', 'Powered By Iced Coffee', 'Lab Report Submitted On Time', 'Late Night Study Session',
-  'Ctrl + Z My Semester', 'Campus Hangout & Chai', '4.00 CGPA Dreamer', 'Deadline Survivor Badge',
-  'Library Quiet Zone', 'Presentation Day Ready', 'Bug Fixed At 3 AM', 'Exam Week Survival Kit',
-  'Future Graduate Crest', 'Note-Taking Pro Sticker', 'Group Project Hero', 'Graduation Cap & Story'
-];
-
-const UNIVERSITY_STICKERS = UNIVERSITY_TITLES.map((title, idx) => ({
-  _id: `university-${idx + 1}`,
-  name: `${title} #${String(idx + 1).padStart(2, '0')}`,
-  category: 'University',
-  price: 70 + (idx % 5) * 5,
-  finish: ['Waterproof Matte', 'Holographic Waterproof', 'Glossy Waterproof'][idx % 3],
-  size: idx % 3 === 0 ? 'Original Size' : '3x3 inch',
-  image: UNIVERSITY_IMAGES[idx % UNIVERSITY_IMAGES.length],
-  description: `University student sticker #${idx + 1} (${title}) for laptops, bottles & notebooks.`
-}));
-
-const SUNDARBANS_STICKERS = [
-  { name: 'Royal Bengal Tiger Prowl', sub: 'Tiger', price: 95, finish: 'Holographic Waterproof', image: 'https://images.unsplash.com/photo-1561731216-c3a4d99437d5?w=500&q=80' },
-  { name: 'Sundarbans Mangrove Mist', sub: 'Sundarbans', price: 85, finish: 'Waterproof Matte', image: 'https://images.unsplash.com/photo-1511497584788-876760111969?w=500&q=80' },
-  { name: 'Chitra Spotted Deer Herd', sub: 'Animal', price: 80, finish: 'Glossy Waterproof', image: 'https://images.unsplash.com/photo-1484406566174-9da000fda645?w=500&q=80' },
-  { name: 'Sundarbans Kingfisher Bird', sub: 'Bird', price: 80, finish: 'Holographic Waterproof', image: 'https://images.unsplash.com/photo-1444464666168-49d633b86797?w=500&q=80' },
-  { name: 'Mangrove River Sunset', sub: 'Sundarbans', price: 85, finish: 'Glossy Waterproof', image: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=500&q=80' },
-  { name: 'Bengal Tiger Fierce Gaze', sub: 'Tiger', price: 95, finish: 'Glossy Waterproof', image: 'https://images.unsplash.com/photo-1615963244664-5b845b2025ee?w=500&q=80' },
-  { name: 'Forest Wildlife Stag', sub: 'Animal', price: 80, finish: 'Waterproof Matte', image: 'https://images.unsplash.com/photo-1452570053594-1b985d6ea890?w=500&q=80' },
-  { name: 'Coastal Heron & Birdlife', sub: 'Bird', price: 80, finish: 'Waterproof Matte', image: 'https://images.unsplash.com/photo-1522926193341-e9ffd686c60f?w=500&q=80' }
-].map((item, idx) => ({
-  _id: `sundarbans-${idx + 1}`,
-  name: item.name,
-  category: 'Sundarbans',
-  price: item.price,
-  finish: item.finish,
-  size: 'Original Size',
-  image: item.image,
-  description: `Sundarbans special (${item.sub}) sticker & print crafted in Dhaka with waterproof finish.`
-}));
-
-const COUNTRY_TRENDY_STICKERS = [
-  { name: 'Bangladesh Red-Green Crest', country: 'Bangladesh', price: 80, finish: 'Holographic Waterproof', image: 'https://images.unsplash.com/photo-1596524430615-b46475ddff6e?w=500&q=80' },
-  { name: 'Tokyo Neon Shibuya Vibe', country: 'Japan', price: 85, finish: 'Holographic Waterproof', image: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=500&q=80' },
-  { name: 'Seoul K-Street Glow', country: 'South Korea', price: 85, finish: 'Glossy Waterproof', image: 'https://images.unsplash.com/photo-1517154421773-0529f29ea451?w=500&q=80' },
-  { name: 'New York Sunset Skyline', country: 'USA', price: 80, finish: 'Waterproof Matte', image: 'https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?w=500&q=80' },
-  { name: 'Istanbul Bosphorus Heritage', country: 'Turkey', price: 85, finish: 'Holographic Waterproof', image: 'https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?w=500&q=80' },
-  { name: 'Rome Classic Vespas & Art', country: 'Italy', price: 80, finish: 'Glossy Waterproof', image: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?w=500&q=80' },
-  { name: 'Paris Golden Hour Atelier', country: 'France', price: 85, finish: 'Waterproof Matte', image: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=500&q=80' },
-  { name: 'Berlin Techno Minimal', country: 'Germany', price: 80, finish: 'Waterproof Matte', image: 'https://images.unsplash.com/photo-1560969184-10fe8719e047?w=500&q=80' },
-  { name: 'Rio Tropical Carnival', country: 'Brazil', price: 85, finish: 'Holographic Waterproof', image: 'https://images.unsplash.com/photo-1483729558449-99ef09a8c325?w=500&q=80' },
-  { name: 'Banff Maple Trail', country: 'Canada', price: 80, finish: 'Glossy Waterproof', image: 'https://images.unsplash.com/photo-1503614472-8c93d56e92ce?w=500&q=80' },
-  { name: 'Bangkok Night Market Pop', country: 'Thailand', price: 80, finish: 'Holographic Waterproof', image: 'https://images.unsplash.com/photo-1508009603885-50cf7c579365?w=500&q=80' },
-  { name: 'London Red Bus & Fog', country: 'UK', price: 85, finish: 'Glossy Waterproof', image: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?w=500&q=80' }
-].map((item, idx) => ({
-  _id: `country-${idx + 1}`,
-  name: item.name,
-  category: 'Country Stickers',
-  price: item.price,
-  finish: item.finish,
-  size: 'Original Size',
-  image: item.image,
-  description: `Trendy ${item.country} inspired sticker crafted in Dhaka with durable waterproof finish.`
-}));
-
-const NATURAL_IMAGES = [
-  'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=500&q=80',
-  'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=500&q=80',
-  'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=500&q=80',
-  'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=500&q=80',
-  'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=500&q=80',
-  'https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=500&q=80',
-  'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=500&q=80',
-  'https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=500&q=80'
-];
-
-const NATURAL_THEMES = [
-  'Misty Pine Forest', 'Golden Mountain Peak', 'Calm River Bend', 'Starry Night Sky',
-  'Sunlit Meadow Bloom', 'Ocean Wave Drift', 'Autumn Leaf Trail', 'Wildflower Horizon',
-  'Emerald Valley Mist', 'Crescent Moon Cloud', 'Tropical Palm Breeze', 'Alpine Waterfall',
-  'Lotus Pond Morning', 'Sunset Dune Ridge', 'Fern Leaf Macro', 'Northern Aurora Glow'
-];
-
-const NATURAL_STICKERS_200 = Array.from({ length: 200 }, (_, i) => {
-  const theme = NATURAL_THEMES[i % NATURAL_THEMES.length];
-  return {
-    _id: `natural-${i + 1}`,
-    name: `${theme} #${String(i + 1).padStart(3, '0')}`,
-    category: 'Natural Stickers',
-    price: 70 + (i % 5) * 5,
-    finish: ['Waterproof Matte', 'Glossy Waterproof', 'Holographic Waterproof'][i % 3],
-    size: i % 3 === 0 ? 'Original Size' : '3x3 inch',
-    image: NATURAL_IMAGES[i % NATURAL_IMAGES.length],
-    description: `Nature collection sticker #${i + 1} (${theme}) with crisp print detail and outdoor durability.`
-  };
-});
-
-const ISLAMIC_IMAGES = [
-  'https://images.unsplash.com/photo-1584286595398-a59f21d313f5?w=500&q=80',
-  'https://images.unsplash.com/photo-1564769625905-50e93615e769?w=500&q=80',
-  'https://images.unsplash.com/photo-1542816417-0983c9c9ad53?w=500&q=80',
-  'https://images.unsplash.com/photo-1519817650390-64a93db51149?w=500&q=80',
-  'https://images.unsplash.com/photo-1591604125445-5260d1c0c4bd?w=500&q=80',
-  'https://images.unsplash.com/photo-1585036156171-384164a8c675?w=500&q=80'
-];
-
-const ISLAMIC_TITLES = [
-  'Kufic Calligraphy Crest', 'Bismillah Gold Emblem', 'Al-Aqsa Dome Serenity', 'Grand Mosque Archway',
-  'Ramadan Crescent Lantern', 'Thuluth Arabic Script', 'Tasbih & Peace Beads', 'Sacred Kaaba Silhouette',
-  'Sabr & Shukr Minimal', 'Madinah Dome Dawn', 'Geometric Star Tile Art', 'Quran Pages & Light',
-  'Eid Mubarak Calligraphy', 'Emerald Mosque Courtyard', 'Dua & Gratitude Badge', 'Calligraphy Gold Foil',
-  'Peace & Barakah Crest', 'Night Sky Crescent Art', 'Classic Arabesque Frame', 'Alhamdulillah Minimal Print'
-];
-
-const ISLAMIC_STICKERS_20 = ISLAMIC_TITLES.map((title, idx) => ({
-  _id: `islamic-${idx + 1}`,
-  name: `${title} #${String(idx + 1).padStart(2, '0')}`,
-  category: 'Islamic',
-  price: 75 + (idx % 5) * 5,
-  finish: ['Holographic Waterproof', 'Glossy Waterproof', 'Waterproof Matte'][idx % 3],
-  size: idx % 3 === 0 ? 'Original Size' : '4x4 inch',
-  image: ISLAMIC_IMAGES[idx % ISLAMIC_IMAGES.length],
-  description: `Islamic collection print & sticker #${idx + 1} (${title}) crafted in Dhaka.`
-}));
-
-const INITIAL_PHOTOS = [
-  ...UNIVERSITY_STICKERS,
-  ...SUNDARBANS_STICKERS,
-  ...COUNTRY_TRENDY_STICKERS,
-  ...NATURAL_STICKERS_200,
-  ...ISLAMIC_STICKERS_20,
-  {
-    _id: 'extra-1',
-    name: 'Cyber Katana Die-Cut',
-    category: 'Anime',
-    price: 80,
-    finish: 'Holographic Waterproof',
-    size: 'Original Size',
-    image: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=500&q=80',
-    description: 'High-contrast waterproof art print & die-cut sticker crafted in Dhaka.'
-  },
-  {
-    _id: 'extra-2',
-    name: 'Midnight Drift JDM',
-    category: 'Bike & Car',
-    price: 90,
-    finish: 'Glossy Waterproof',
-    size: '3.5x2.5 inch',
-    image: 'https://images.unsplash.com/photo-1544636331-e26879cd4d9b?w=500&q=80',
-    description: 'Weatherproof automotive & studio print with sharp detail.'
-  },
-  {
-    _id: 'extra-3',
-    name: 'Debug & Ship Code',
-    category: 'Programming',
-    price: 75,
-    finish: 'Waterproof Matte',
-    size: '3x3 inch',
-    image: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=500&q=80',
-    description: 'Clean developer print on archival photo/vinyl stock.'
-  },
-  {
-    _id: 'extra-4',
-    name: '404 Brain Not Found',
-    category: 'Funny',
-    price: 70,
-    finish: 'Glossy Waterproof',
-    size: '3x3 inch',
-    image: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=500&q=80',
-    description: 'Playful studio print available in original and standard print sizes.'
-  }
 ];
 
 const ITEMS_PER_PAGE = 9;
@@ -246,11 +70,8 @@ const I18N = {
     userLoginTitle: 'লগ ইন',
     signupTitle: 'সাইন আপ',
     emailLabel: 'ইমেইল',
-    passwordLabel: (isAdminMode) =>
-      isAdminMode ? 'পাসওয়ার্ড (অ্যাডমিন ডেমো: admin1234)' : 'পাসওয়ার্ড (ডেমো: 1234)',
+    passwordLabel: 'পাসওয়ার্ড',
     passwordPlaceholder: 'পাসওয়ার্ড লিখুন',
-    wrongAdminPass: 'ভুল অ্যাডমিন পাসওয়ার্ড! সঠিক অ্যাডমিন পাসওয়ার্ড দিন (ডেমো: admin1234)।',
-    wrongUserPass: 'ভুল পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন (ডেমো: 1234)।',
     adminLoginSuccess: 'অ্যাডমিন হিসেবে লগইন সম্পন্ন হয়েছে। এখন ছবির আইকনে ক্লিক করে সব ছবি বদলাতে পারবেন।',
     userLoginSuccess: 'সফলভাবে লগইন হয়েছে।',
     signupSuccess: 'অ্যাকাউন্ট তৈরি ও লগইন সম্পন্ন হয়েছে।',
@@ -330,11 +151,8 @@ const I18N = {
     userLoginTitle: 'Log in',
     signupTitle: 'Sign up',
     emailLabel: 'Email',
-    passwordLabel: (isAdminMode) =>
-      isAdminMode ? 'Password (Admin Test: admin1234)' : 'Password (Test: 1234)',
+    passwordLabel: 'Password',
     passwordPlaceholder: 'Enter password',
-    wrongAdminPass: 'Wrong Admin password! Please enter a valid Admin password (Test: admin1234).',
-    wrongUserPass: 'Wrong password! Please enter a valid password (Test: 1234).',
     adminLoginSuccess: 'Logged in as Admin. Click photo icons to replace any image.',
     userLoginSuccess: 'Logged in successfully.',
     signupSuccess: 'Account created and logged in.',
@@ -439,6 +257,50 @@ function EyeIcon({ open = false, className = 'w-4 h-4' }) {
   );
 }
 
+function toDisplayOrder(order) {
+  const qty = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  return {
+    _id: order._id,
+    itemName: order.items.map(item => item.title).join(', '),
+    size: order.items[0].size,
+    qty,
+    address: order.customerInfo.address,
+    totalAmount: order.totalAmount,
+    status: order.orderStatus,
+    persisted: true,
+  };
+}
+
+const commercePages = new Set(['cart', 'checkout', 'order-confirmation']);
+const readCommercePage = () => {
+  const page = window.location.hash.slice(2);
+  return page === 'order-info' ? 'checkout' : page;
+};
+
+function readSession(key, fallback) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function mergeCartItem(cart, item) {
+  const existing = cart.find(line => {
+    if (line.size !== item.size || line.finish !== item.finish) return false;
+    if (line.productId && item.productId) return line.productId === item.productId;
+    return line.name === item.name && line.category === item.category && line.image === item.image;
+  });
+
+  if (!existing) return [...cart, item];
+  const merged = {
+    ...existing,
+    productId: existing.productId ?? item.productId,
+    qty: Math.min(999, existing.qty + item.qty),
+  };
+  return [...cart.filter(line => line !== existing), merged];
+}
+
 export default function App() {
   const [lang, setLang] = useState(detectInitialLang);
   const t = I18N[lang] || I18N.en;
@@ -451,20 +313,30 @@ export default function App() {
     }
   });
 
-  const [basePhotos, setBasePhotos] = useState(INITIAL_PHOTOS);
+  const [basePhotos, setBasePhotos] = useState([]);
+  const [catalogError, setCatalogError] = useState(false);
   const [viewMode, setViewMode] = useState('store');
   const [cat, setCat] = useState('All');
   const [q, setQ] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [cart, setCart] = useState([]);
-  const [orders, setOrders] = useState(() => {
+  const [cart, setCart] = useState(() => readSession('chitrokona_cart', []).reduce(mergeCartItem, []));
+  const [commercePage, setCommercePage] = useState(readCommercePage);
+  const [showCartPreview, setShowCartPreview] = useState(false);
+  const [receipt, setReceipt] = useState(() => readSession('chitrokona_receipt', null));
+  const [legacyOrders, setOrders] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('chitrokona_orders')) || [];
     } catch {
       return [];
     }
   });
-  const [showCart, setShowCart] = useState(false);
+  const [sqlOrders, setSqlOrders] = useState([]);
+  const orders = [...sqlOrders, ...legacyOrders];
+  const [checkout, setCheckout] = useState(() => readSession('chitrokona_checkout', null));
+  const [delivery, setDelivery] = useState({ name: '', phone: '', email: '', address: '', city: '' });
+  const [checkoutPending, setCheckoutPending] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+  const placingOrder = useRef(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   const [selectedPhoto, setSelectedPhoto] = useState(null);
@@ -477,7 +349,6 @@ export default function App() {
   const [customImage, setCustomImage] = useState('');
   const [bulkText, setBulkText] = useState('');
   const [notice, setNotice] = useState('');
-  const [orderAnimation, setOrderAnimation] = useState(null);
 
   const [editingOrderId, setEditingOrderId] = useState(null);
   const [editOrderSize, setEditOrderSize] = useState(PHOTO_SIZES[0].label);
@@ -485,13 +356,37 @@ export default function App() {
   const [editOrderAddress, setEditOrderAddress] = useState('');
 
   const [user, setUser] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('chitrokona_user')) || null; } catch { return null; }
+    try { return localStorage.getItem('chitrokona_token') ? JSON.parse(localStorage.getItem('chitrokona_user')) : null; } catch { return null; }
   });
-  const isAdmin = Boolean(user && (user.role === 'Admin' || user.email === 'admin@chitrokona.bd'));
+  const isAdmin = user?.role === 'admin';
 
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  useEffect(() => {
+    if (!user?.id) return;
+    const controller = new AbortController();
+    API.get('/orders/my-orders', { signal: controller.signal })
+      .then(({ data }) => {
+        setSqlOrders(previous => {
+          const history = data.orders.map(toDisplayOrder);
+          const ids = new Set(history.map(order => order._id));
+          return [...previous.filter(order => !ids.has(order._id)), ...history];
+        });
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) {
+          setNotice(error.response?.data?.message || (lang === 'bn' ? 'অর্ডার তালিকা লোড করা যায়নি।' : 'Could not load order history.'));
+        }
+      });
+    return () => controller.abort();
+  }, [user?.id, lang]);
+
+  const [showPasswordReset, setShowPasswordReset] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(() => new URLSearchParams(window.location.search).has('login'));
   const [authMode, setAuthMode] = useState('login');
-  const [authEmail, setAuthEmail] = useState('shamim@chitrokona.bd');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authName, setAuthName] = useState('');
+  const [authPhone, setAuthPhone] = useState('');
+  const [authAdminSecret, setAuthAdminSecret] = useState('');
+  const [authPending, setAuthPending] = useState(false);
   const [authPassword, setAuthPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -513,15 +408,29 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('chitrokona_orders', JSON.stringify(orders));
+      localStorage.setItem('chitrokona_orders', JSON.stringify(legacyOrders));
     } catch {}
-  }, [orders]);
+  }, [legacyOrders]);
 
   useEffect(() => {
-    if (!orderAnimation) return;
-    const timer = setTimeout(() => setOrderAnimation(null), 3200);
-    return () => clearTimeout(timer);
-  }, [orderAnimation]);
+    const onHashChange = () => {
+      setCommercePage(readCommercePage());
+      setShowCartPreview(false);
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('chitrokona_cart', JSON.stringify(cart));
+      sessionStorage.setItem('chitrokona_checkout', JSON.stringify(checkout));
+      sessionStorage.setItem('chitrokona_receipt', JSON.stringify(receipt));
+    } catch {
+      // Browsers can deny storage or run out of space for custom images.
+    }
+  }, [cart, checkout, receipt]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -547,23 +456,18 @@ export default function App() {
   }, [photoOverrides]);
 
   useEffect(() => {
-    fetch('http://localhost:5001/api/products')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        const list = Array.isArray(data) ? data : data?.products;
-        if (Array.isArray(list) && list.length > 0) {
-          const seen = new Set();
-          const merged = [...list, ...INITIAL_PHOTOS].filter((item) => {
-            const key = `${(item.name || '').toLowerCase()}|${item.image || ''}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
-          setBasePhotos(merged);
-        }
+    API.get('/stickers')
+      .then(({ data }) => {
+        setBasePhotos(data.stickers.map(({ title, image, ...sticker }) => ({
+          ...sticker,
+          _id: sticker._id.trim(),
+          name: title,
+          image: image.url,
+        })));
       })
-      .catch(() => {});
+      .catch(() => setCatalogError(true));
   }, []);
+
 
   const photos = basePhotos.map((p) => ({
     ...p,
@@ -590,71 +494,107 @@ export default function App() {
     return found ? found.price : basePrice;
   };
 
-  const triggerOrderAnimation = (title, meta, total) => {
-    setOrderAnimation({ id: Date.now(), title, meta, total });
-  };
-
-  const addToCart = (item, openDrawer = false) => {
-    const qty = Math.max(1, Number(item.qty) || 1);
-    const unitPrice = Number(item.price) || 75;
+  const addToCart = (item) => {
     const entry = {
-      cartId: 'c-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      cartId: crypto.randomUUID(),
+      productId: item._id,
       name: item.name,
       category: item.category || 'Custom Photo',
       size: item.size || PHOTO_SIZES[0].label,
       finish: item.finish || 'Standard Print',
-      price: unitPrice,
-      qty,
-      image: item.image || activeHeroImage
+      price: Number(item.price ?? 75),
+      qty: Math.min(999, Math.max(1, Math.trunc(Number(item.qty) || 1))),
+      image: item.image || activeHeroImage,
     };
-    setCart((prev) => [...prev, entry]);
-    setNotice(t.addedToCartNotice(entry.name, entry.size));
-    if (openDrawer) setShowCart(true);
+    setCart(previous => mergeCartItem(previous, entry));
+    setShowCartPreview(true);
+  };
+
+  const changeCartQuantity = (cartId, quantity) => {
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) return;
+    setCart(previous => previous.map(item => item.cartId === cartId ? { ...item, qty: quantity } : item));
+  };
+
+  const removeCartItem = cartId => setCart(previous => previous.filter(item => item.cartId !== cartId));
+
+  const openCheckout = (items, fromCart) => {
+    if (placingOrder.current) return;
+    setDelivery({
+      name: user?.name || '',
+      phone: user?.phone || '',
+      email: user?.email || '',
+      address: user?.address?.street || '',
+      city: user?.address?.city || '',
+    });
+    setCheckoutError('');
+    setCheckout({ items, fromCart });
+    setSelectedPhoto(null);
+    window.location.hash = '/checkout';
   };
 
   const placeOrderNow = (item) => {
-    const qty = Math.max(1, Number(item.qty) || 1);
     const size = item.size || PHOTO_SIZES[0].label;
-    const unitPrice = getSizePrice(size, Number(item.price) || 75);
-    const total = unitPrice * qty;
-    const newOrder = {
-      _id: 'ord-' + Date.now(),
-      itemName: item.name,
-      size,
-      qty,
-      unitPrice,
-      address: user?.address || 'Dhaka Delivery',
-      totalAmount: total,
-      status: 'Order Placed'
-    };
-    setOrders((prev) => [newOrder, ...prev]);
-    setSelectedPhoto(null);
-    setNotice(t.orderPlacedNotice(item.name, size, total));
-    triggerOrderAnimation(item.name, `${size} × ${qty}`, total);
+    openCheckout([{ ...item, size, qty: Math.min(999, Math.max(1, Math.trunc(Number(item.qty) || 1))), price: getSizePrice(size, Number(item.price) || 75) }], false);
   };
 
   const checkoutCart = () => {
-    if (!cart.length) return;
-    const total = cart.reduce((sum, it) => sum + it.price * it.qty, 0);
-    const summary = cart.map((it) => `${it.name} [${it.size} x${it.qty}]`).join(', ');
-    const firstItem = cart[0];
-    setOrders((prev) => [
-      {
-        _id: 'ord-' + Date.now(),
-        itemName: summary,
-        size: firstItem?.size || PHOTO_SIZES[0].label,
-        qty: cart.reduce((s, x) => s + x.qty, 0),
-        unitPrice: Math.round(total / Math.max(1, cart.reduce((s, x) => s + x.qty, 0))),
-        address: user?.address || 'Dhaka Delivery',
-        totalAmount: total,
-        status: 'Order Placed'
-      },
-      ...prev
-    ]);
-    setCart([]);
-    setShowCart(false);
-    setNotice(t.cartCheckedOutNotice(total));
-    triggerOrderAnimation(summary, `${cart.length} item(s)`, total);
+    if (cart.length) openCheckout(cart, true);
+  };
+
+  const submitCheckout = async (event) => {
+    event.preventDefault();
+    if (placingOrder.current || !checkout?.items.length) return;
+    if (['name', 'phone', 'address', 'city'].some(field => !delivery[field].trim())) {
+      setCheckoutError(lang === 'bn' ? 'ডেলিভারির সব তথ্য দিন।' : 'Complete all delivery fields.');
+      return;
+    }
+    const paymentFields = new FormData(event.currentTarget);
+    const method = paymentFields.get('paymentMethod') || 'COD';
+    const paymentInfo = method === 'COD' ? { method } : {
+      method,
+      isDemo: true,
+      transactionId: method === 'Card' ? 'DEMO-CARD' : paymentFields.get('transactionId'),
+    };
+    placingOrder.current = true;
+    setCheckoutPending(true);
+    setCheckoutError('');
+    try {
+      const items = await Promise.all(checkout.items.map(async (item) => {
+        let image = item.image || activeHeroImage;
+        if (image.startsWith('data:')) {
+          const upload = new FormData();
+          upload.append('image', await (await fetch(image)).blob(), 'custom-photo.jpg');
+          const { data } = await API.post('/orders/upload-custom', upload);
+          image = new URL(data.url.replaceAll('\\', '/'), new URL(API.defaults.baseURL, window.location.origin).origin).href;
+        }
+        return {
+          title: item.name, image, price: Number(item.price), quantity: Math.max(1, Number(item.qty) || 1),
+          size: item.size, finish: item.finish, isCustom: item.category === 'Custom Photo',
+        };
+      }));
+      const { data } = await API.post('/orders', {
+        customerInfo: { ...Object.fromEntries(Object.entries(delivery).map(([key, value]) => [key, value.trim()])) },
+        paymentInfo,
+        orderType: items.some(item => item.isCustom) ? 'Custom' : 'Retail',
+        items,
+      });
+      const saved = toDisplayOrder(data.order);
+      setSqlOrders(previous => previous.some(item => item._id === saved._id) ? previous : [saved, ...previous]);
+      if (checkout.fromCart) {
+        const checkedOut = new Set(checkout.items.map(item => item.cartId));
+        setCart(previous => previous.filter(item => !checkedOut.has(item.cartId)));
+      }
+      const { _id, items: orderedItems, orderStatus, subtotal, deliveryCharge, totalAmount, paymentInfo: savedPayment } = data.order;
+      setReceipt({ _id, items: orderedItems, orderStatus, subtotal, deliveryCharge, totalAmount, paymentInfo: { method: savedPayment?.method, isDemo: savedPayment?.isDemo } });
+      setCheckout(null);
+      setDelivery({ name: '', phone: '', email: '', address: '', city: '' });
+      window.location.replace('#/order-confirmation');
+     } catch (error) {
+      setCheckoutError(error.response?.data?.message || (lang === 'bn' ? 'অর্ডার সেভ করা যায়নি।' : 'Could not save the order.'));
+    } finally {
+      placingOrder.current = false;
+      setCheckoutPending(false);
+    }
   };
 
   const startEditOrder = (ord) => {
@@ -724,7 +664,7 @@ export default function App() {
       description: `Custom uploaded photo configured in ${customSize}.`
     };
     setBasePhotos((prev) => [created, ...prev]);
-    addToCart({ ...created, qty: customQty }, false);
+    addToCart({ ...created, qty: customQty });
     setCustomTitle('');
     setCustomImage('');
     setCustomQty(1);
@@ -736,50 +676,51 @@ export default function App() {
     setAuthError('');
     setAuthPassword('');
     setShowPassword(false);
-    setAuthEmail(mode === 'admin' ? 'admin@chitrokona.bd' : 'shamim@chitrokona.bd');
+    setAuthAdminSecret('');
+    setAuthEmail('');
     setShowAuthModal(true);
   };
 
-  const handleAuthSubmit = (e) => {
+  const logout = () => {
+    localStorage.removeItem('chitrokona_token');
+    localStorage.removeItem('chitrokona_user');
+    setUser(null);
+    setSqlOrders([]);
+  };
+
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
-    if (authMode === 'admin') {
-      if (authPassword !== 'admin1234') {
-        setAuthError(t.wrongAdminPass);
+    if (authPending) return;
+    setAuthPending(true);
+    setAuthError('');
+    try {
+      const signup = authMode === 'signup';
+      const { data } = await API.post(signup ? '/auth/register' : '/auth/login', {
+        email: authEmail.trim(),
+        password: authPassword,
+        ...(signup ? {
+          name: authName.trim(),
+          phone: authPhone.trim(),
+          ...(authAdminSecret ? { role: 'admin', adminSecret: authAdminSecret } : {}),
+        } : {}),
+      });
+      if (authMode === 'admin' && data.user.role !== 'admin') {
+        setAuthError(lang === 'bn' ? 'অ্যাডমিন অ্যাকাউন্ট প্রয়োজন।' : 'An admin account is required.');
         return;
       }
-      setAuthError('');
-      const adminUser = {
-        name: 'Admin',
-        email: authEmail.trim() || 'admin@chitrokona.bd',
-        role: 'Admin',
-        address: 'Dhaka Print Hub'
-      };
-      localStorage.setItem('chitrokona_user', JSON.stringify(adminUser));
-      setUser(adminUser);
+      setSqlOrders([]);
+      localStorage.setItem('chitrokona_token', data.token);
+      localStorage.setItem('chitrokona_user', JSON.stringify(data.user));
+      setUser(data.user);
       setAuthPassword('');
+      setAuthAdminSecret('');
       setShowAuthModal(false);
-      setNotice(t.adminLoginSuccess);
-      return;
+      setNotice(signup ? t.signupSuccess : authMode === 'admin' ? t.adminLoginSuccess : t.userLoginSuccess);
+    } catch (error) {
+      setAuthError(error.response?.data?.message || (lang === 'bn' ? 'সার্ভারে সংযোগ হয়নি।' : 'Could not reach the server.'));
+    } finally {
+      setAuthPending(false);
     }
-
-    if (authPassword !== '1234') {
-      setAuthError(t.wrongUserPass);
-      return;
-    }
-    setAuthError('');
-    const derivedName = (authEmail.split('@')[0] || 'Shamim').replace(/[._-]/g, ' ');
-    const formattedName = derivedName.charAt(0).toUpperCase() + derivedName.slice(1);
-    const loggedIn = {
-      name: formattedName,
-      email: authEmail.trim() || 'shamim@chitrokona.bd',
-      role: 'Customer',
-      address: 'Dhaka'
-    };
-    localStorage.setItem('chitrokona_user', JSON.stringify(loggedIn));
-    setUser(loggedIn);
-    setAuthPassword('');
-    setShowAuthModal(false);
-    setNotice(authMode === 'signup' ? t.signupSuccess : t.userLoginSuccess);
   };
 
   const startAdminPhotoEdit = (photoId, currentSrc) => {
@@ -874,56 +815,22 @@ export default function App() {
   };
 
   const totalCartCount = cart.reduce((sum, it) => sum + it.qty, 0);
-  const totalCartAmount = cart.reduce((sum, it) => sum + it.price * it.qty, 0);
+  if (commercePages.has(commercePage)) {
+    return <CommercePages
+      page={commercePage} lang={lang} cart={cart} checkout={checkout} delivery={delivery}
+      receipt={receipt} pending={checkoutPending} error={checkoutError} setQuantity={changeCartQuantity}
+      removeItem={removeCartItem} beginCheckout={checkoutCart}
+      changeDelivery={(field, value) => setDelivery(previous => ({ ...previous, [field]: value }))}
+      submitOrder={submitCheckout}
+    />;
+  }
+
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col">
-      <style>{`
-        @keyframes orderPopIn {
-          0% { opacity: 0; transform: translateY(-16px) scale(0.94); }
-          60% { opacity: 1; transform: translateY(2px) scale(1.02); }
-          100% { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        .animate-order-pop {
-          animation: orderPopIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        }
-      `}</style>
-
-      {orderAnimation && (
-        <div
-          key={orderAnimation.id}
-          className="fixed top-16 right-4 sm:right-6 z-50 max-w-sm w-full animate-order-pop pointer-events-auto"
-        >
-          <div className="rounded-2xl bg-[#0b192c] text-white border border-emerald-400/50 shadow-2xl p-4 flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-[#12a150] text-white flex items-center justify-center shrink-0 animate-bounce shadow-md">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-extrabold text-emerald-300 tracking-wide">
-                {t.orderAnimTitle}
-              </div>
-              <div className="text-xs font-bold text-white truncate mt-0.5">
-                {orderAnimation.title}
-              </div>
-              <div className="text-[11px] text-slate-300 mt-0.5">
-                {orderAnimation.meta} • <span className="font-extrabold text-emerald-300">৳{orderAnimation.total}</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOrderAnimation(null)}
-              className="text-slate-400 hover:text-white text-xs font-bold cursor-pointer"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
-
+      {showCartPreview && <CartPreview items={cart} count={totalCartCount} lang={lang} close={() => setShowCartPreview(false)} />}
       <header className="sticky top-0 z-30 bg-[#0b192c] text-white border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 py-2 sm:px-6 lg:px-8 flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex items-center gap-6">
             <button onClick={resetHome} className="cursor-pointer shrink-0">
               <ChitroKonaLogo subText={t.brandSub} />
@@ -966,7 +873,7 @@ export default function App() {
                   <div className="absolute left-0 mt-2 w-44 rounded-xl bg-white text-slate-900 shadow-xl border border-slate-200 py-1.5 z-40 text-xs font-semibold">
                     <button
                       type="button"
-                      onClick={() => { setShowCart(true); setShowMoreMenu(false); }}
+                      onClick={() => { window.location.hash = '/cart'; setShowMoreMenu(false); }}
                       className="w-full text-left px-3.5 py-2 hover:bg-slate-100 cursor-pointer"
                     >
                       {t.cart} ({totalCartCount})
@@ -993,7 +900,7 @@ export default function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setLang((prev) => (prev === 'en' ? 'bn' : 'en'))}
@@ -1001,6 +908,15 @@ export default function App() {
             >
               {lang === 'en' ? 'বাংলা' : 'English'}
             </button>
+
+            <a href="#/cart" aria-label={`${t.cart} (${totalCartCount})`}
+              className="flex items-center gap-1 rounded-md border border-white/15 px-2 py-1.5 text-xs font-bold hover:bg-white/15">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
+                <path d="M3 4h2l2.5 11h11l2-8H6M9 20h.01M17 20h.01" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span className="hidden sm:inline">{t.cart}</span>
+              <span>{totalCartCount}</span>
+            </a>
 
             <button
               type="button"
@@ -1035,8 +951,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    localStorage.removeItem('chitrokona_user');
-                    setUser(null);
+                    logout();
                   }}
                   className="px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-200 hover:bg-white/10 border border-white/20 transition cursor-pointer"
                 >
@@ -1200,8 +1115,9 @@ export default function App() {
                 ))}
               </div>
               <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
-                {filteredPhotos.length} {t.itemsCount} • {t.pageLabel} {safeCurrentPage}/{totalPages}
-              </span>
+                {catalogError
+                  ? (lang === 'bn' ? 'স্টিকার তালিকা লোড করা যায়নি।' : 'Could not load the sticker catalog.')
+                  : <>{filteredPhotos.length} {t.itemsCount} • {t.pageLabel} {safeCurrentPage}/{totalPages}</>}</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -1252,7 +1168,7 @@ export default function App() {
                       <span className="font-extrabold text-sm text-[#0b192c]">৳{it.price}</span>
                       <div className="flex items-center gap-1.5">
                         <button
-                          onClick={() => addToCart({ ...it, qty: 1 }, false)}
+                          onClick={() => addToCart({ ...it, qty: 1 })}
                           className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold cursor-pointer"
                         >
                           {t.addToCart}
@@ -1439,7 +1355,7 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-wrap items-center justify-between gap-4">
           <ChitroKonaLogo subText={t.brandSub} />
           <div className="flex flex-wrap items-center gap-4 text-[11px]">
-            <button onClick={() => setShowCart(true)} className="hover:text-white cursor-pointer">{t.cart} ({totalCartCount})</button>
+            <button onClick={() => window.location.hash = '/cart'} className="hover:text-white cursor-pointer">{t.cart} ({totalCartCount})</button>
             <button onClick={() => setShowSet(true)} className="hover:text-white cursor-pointer">{t.settings}</button>
             <button onClick={() => setShowGPT(true)} className="hover:text-white cursor-pointer">{t.gpt}</button>
             {user && <button onClick={() => setShowDash(true)} className="hover:text-white cursor-pointer">{t.dashboard}</button>}
@@ -1531,8 +1447,7 @@ export default function App() {
                           size: modalSize,
                           price: getSizePrice(modalSize, selectedPhoto.price),
                           qty: modalQty
-                        },
-                        false
+                        }
                       );
                       setSelectedPhoto(null);
                     }}
@@ -1646,60 +1561,6 @@ export default function App() {
         </div>
       )}
 
-      {showCart && (
-        <div
-          onClick={() => setShowCart(false)}
-          className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200"
-          >
-            <div className="px-5 py-4 bg-[#0b192c] text-white flex items-center justify-between">
-              <h3 className="font-extrabold text-sm">{t.shoppingCartTitle} ({totalCartCount})</h3>
-              <button onClick={() => setShowCart(false)} className="text-xs font-bold cursor-pointer">✕</button>
-            </div>
-            <div className="p-5 max-h-80 overflow-y-auto space-y-3">
-              {cart.length === 0 ? (
-                <div className="text-center py-8 text-xs text-slate-500">{t.emptyCartText}</div>
-              ) : (
-                cart.map((it) => (
-                  <div key={it.cartId} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <img src={it.image} alt={it.name} className="w-12 h-12 rounded-lg object-cover shrink-0" />
-                      <div className="min-w-0">
-                        <div className="font-bold text-xs text-slate-900 truncate">{it.name}</div>
-                        <div className="text-[11px] text-slate-500">{it.size} • {t.qtyLabel}: {it.qty}</div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-extrabold text-xs">৳{it.price * it.qty}</span>
-                      <button
-                        onClick={() => setCart((prev) => prev.filter((x) => x.cartId !== it.cartId))}
-                        className="text-rose-600 text-xs font-bold cursor-pointer"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-            {cart.length > 0 && (
-              <div className="px-5 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50">
-                <div className="font-extrabold text-sm">{t.totalLabel} ৳{totalCartAmount}</div>
-                <button
-                  onClick={checkoutCart}
-                  className="px-5 py-2.5 rounded-lg bg-[#12a150] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
-                >
-                  {t.orderNow}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
       {showOrdersModal && (
         <div
           onClick={() => { setShowOrdersModal(false); setEditingOrderId(null); }}
@@ -1791,7 +1652,7 @@ export default function App() {
                             </button>
                           </div>
                         </div>
-                      ) : (
+                      ) : !ord.persisted && (
                         <div className="flex items-center justify-end gap-2 pt-1">
                           <button
                             type="button"
@@ -1888,6 +1749,10 @@ export default function App() {
         </div>
       )}
 
+      {showPasswordReset && (
+        <PasswordReset lang={lang} close={() => setShowPasswordReset(false)} />
+      )}
+
       {showAuthModal && (
         <div
           onClick={() => setShowAuthModal(false)}
@@ -1919,7 +1784,7 @@ export default function App() {
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                {t.passwordLabel(authMode === 'admin')}
+                {t.passwordLabel}
               </label>
               <div className="relative flex items-center">
                 <input
@@ -1930,6 +1795,7 @@ export default function App() {
                     setAuthPassword(e.target.value);
                     if (authError) setAuthError('');
                   }}
+                  minLength={authMode === 'signup' ? 6 : undefined}
                   placeholder={t.passwordPlaceholder}
                   className="w-full rounded-lg border border-slate-300 pl-3.5 pr-10 py-2 text-xs"
                 />
@@ -1944,6 +1810,34 @@ export default function App() {
                 </button>
               </div>
             </div>
+            {authMode === 'signup' && (
+              <>
+                <label className="block text-xs font-bold">
+                  {lang === 'bn' ? 'নাম' : 'Name'}
+                  <input required value={authName} onChange={e => setAuthName(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-xs" />
+                </label>
+                <label className="block text-xs font-bold">
+                  {lang === 'bn' ? 'ফোন' : 'Phone'}
+                  <input required type="tel" value={authPhone} onChange={e => setAuthPhone(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-xs" />
+                </label>
+                <label className="block text-xs font-bold">
+                  {lang === 'bn' ? 'অ্যাডমিন কোড (ঐচ্ছিক)' : 'Admin code (optional)'}
+                  <input type="password" value={authAdminSecret} onChange={e => setAuthAdminSecret(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-xs" />
+                </label>
+              </>
+            )}
+            {authMode !== 'signup' && (
+              <button type="button" disabled={authPending} className="text-sm font-semibold text-emerald-700 underline"
+                onClick={() => {
+                  setShowAuthModal(false);
+                  setShowPasswordReset(true);
+                }}>
+                {lang === 'bn' ? 'পাসওয়ার্ড ভুলে গেছ?' : 'Forgot password?'}
+              </button>
+            )}
             {authError && (
               <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
                 {authError}
@@ -1951,6 +1845,7 @@ export default function App() {
             )}
             <button
               type="submit"
+              disabled={authPending}
               className="w-full py-2.5 rounded-lg bg-[#12a150] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
             >
               {authMode === 'admin' ? t.adminLoginBtn : authMode === 'signup' ? t.createAccountBtn : t.login}
@@ -1963,7 +1858,7 @@ export default function App() {
         isOpen={showGPT}
         onClose={() => setShowGPT(false)}
         user={user}
-        onAddToCart={(it) => addToCart(it, true)}
+        onAddToCart={(it) => addToCart(it)}
       />
 
       <SettingsModal
@@ -1985,10 +1880,7 @@ export default function App() {
         onDeleteOrder={(ordId) => setOrders((prev) => prev.filter((o) => o._id !== ordId))}
         onOpenChatGPT={() => setShowGPT(true)}
         onOpenSettings={() => setShowSet(true)}
-        onLogout={() => {
-          localStorage.removeItem('chitrokona_user');
-          setUser(null);
-        }}
+        onLogout={logout}
       />
     </div>
   );
