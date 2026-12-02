@@ -41,4 +41,23 @@ END;
 IF COL_LENGTH(N'dbo.Users', N'resetTokenHash') IS NULL
   ALTER TABLE dbo.Users ADD resetTokenHash char(64) NULL, resetExpiresAt datetime2(3) NULL;
 
+IF OBJECT_ID(N'dbo.Reviews', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Reviews (
+    id char(24) NOT NULL PRIMARY KEY,
+    stickerId char(24) NOT NULL REFERENCES dbo.Stickers(id) ON DELETE CASCADE,
+    userId char(24) NOT NULL REFERENCES dbo.Users(id),
+    body nvarchar(2000) NOT NULL,
+    imageType varchar(16) NULL,
+    imageData varbinary(max) NULL,
+    createdAt datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
+    CHECK (
+      (imageType IS NULL AND imageData IS NULL) OR
+      (imageType IS NOT NULL AND imageType IN ('image/jpeg', 'image/png', 'image/webp')
+        AND imageData IS NOT NULL AND DATALENGTH(imageData) BETWEEN 1 AND 3145728)
+    )
+  );
+  CREATE INDEX IX_Reviews_Sticker_Created ON dbo.Reviews(stickerId, createdAt DESC, id DESC);
+END;
+
 COMMIT TRANSACTION;

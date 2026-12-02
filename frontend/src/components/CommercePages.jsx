@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import API from '../api';
 import PaymentOptions, { paymentLabels } from './PaymentOptions';
 
@@ -161,7 +162,11 @@ export default function CommercePages({
       <header className="border-b border-slate-700 bg-[#0b192c] text-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <a href="#/" className="text-lg font-extrabold tracking-wide">CHITROKONA</a>
-          <a href="#/" className="text-sm font-semibold text-emerald-200 hover:underline">{t.shop}</a>
+          <a href="#/"
+            className="group inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-300/10 px-3.5 py-2 text-xs font-semibold text-emerald-100 transition-colors hover:border-emerald-200/70 hover:bg-emerald-200 hover:text-[#0b192c] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200 sm:px-4 sm:text-sm">
+            <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:-translate-x-0.5" />
+            <span>{t.shop}</span>
+          </a>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">

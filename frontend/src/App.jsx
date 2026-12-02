@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import API from './api';
 import CommercePages, { CartPreview } from './components/CommercePages';
 import PasswordReset from './components/PasswordReset';
+import ProductPage from './components/ProductPage';
 import heroImg from './assets/hero.png';
 import ownerBikeImg from './assets/owner-bike.jpg';
 import { ChatGPTStudioModal, SettingsModal, UserDashboardModal } from './components/ProStudioModals';
@@ -277,6 +278,20 @@ const readCommercePage = () => {
   return page === 'order-info' ? 'checkout' : page;
 };
 
+function readProductSlug() {
+  const match = /^\/product\/([^/]+)\/?$/.exec(window.location.pathname);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+function productSlug(name) {
+  return name.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+}
+
 function readSession(key, fallback) {
   try {
     return JSON.parse(sessionStorage.getItem(key)) ?? fallback;
@@ -314,12 +329,14 @@ export default function App() {
   });
 
   const [basePhotos, setBasePhotos] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState(false);
   const [viewMode, setViewMode] = useState('store');
   const [cat, setCat] = useState('All');
   const [q, setQ] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [cart, setCart] = useState(() => readSession('chitrokona_cart', []).reduce(mergeCartItem, []));
+  const [activeProductSlug, setActiveProductSlug] = useState(readProductSlug);
   const [commercePage, setCommercePage] = useState(readCommercePage);
   const [showCartPreview, setShowCartPreview] = useState(false);
   const [receipt, setReceipt] = useState(() => readSession('chitrokona_receipt', null));
@@ -339,9 +356,6 @@ export default function App() {
   const placingOrder = useRef(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
-  const [selectedPhoto, setSelectedPhoto] = useState(null);
-  const [modalSize, setModalSize] = useState(PHOTO_SIZES[0].label);
-  const [modalQty, setModalQty] = useState(1);
 
   const [customTitle, setCustomTitle] = useState('');
   const [customSize, setCustomSize] = useState(PHOTO_SIZES[0].label);
@@ -413,15 +427,22 @@ export default function App() {
   }, [legacyOrders]);
 
   useEffect(() => {
-    const onHashChange = () => {
+    const syncRoute = () => {
+      if (readProductSlug() && window.location.hash.startsWith('#/')) {
+        window.history.replaceState(null, '', '/' + window.location.hash);
+      }
+      setActiveProductSlug(readProductSlug());
       setCommercePage(readCommercePage());
       setShowCartPreview(false);
       window.scrollTo(0, 0);
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('hashchange', syncRoute);
+    window.addEventListener('popstate', syncRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncRoute);
+    };
   }, []);
-
   useEffect(() => {
     try {
       sessionStorage.setItem('chitrokona_cart', JSON.stringify(cart));
@@ -465,27 +486,54 @@ export default function App() {
           image: image.url,
         })));
       })
-      .catch(() => setCatalogError(true));
+      .catch(() => setCatalogError(true))
+      .finally(() => setCatalogLoading(false));
   }, []);
 
 
-  const photos = basePhotos.map((p) => ({
-    ...p,
-    image: photoOverrides[p._id] || p.image
-  }));
+  const slugCounts = new Map();
+  for (const product of basePhotos) {
+    const slug = productSlug(product.name);
+    slugCounts.set(slug, (slugCounts.get(slug) || 0) + 1);
+  }
+  const photos = basePhotos.map(product => {
+    const slug = productSlug(product.name);
+    return {
+      ...product,
+      slug: slug && slugCounts.get(slug) === 1 ? slug : `${slug || 'print'}--${product._id}`,
+      image: photoOverrides[product._id] || product.image,
+    };
+  });
+  const activeProduct = photos.find(product => product.slug === activeProductSlug);
 
+  function openProduct(event, slug) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    window.history.pushState(null, '', '/product/' + encodeURIComponent(slug));
+    setActiveProductSlug(slug);
+    setShowCartPreview(false);
+    window.scrollTo(0, 0);
+  }
+
+  function leaveProduct() {
+    if (!activeProductSlug) return;
+    window.history.pushState(null, '', '/#/');
+    setActiveProductSlug(null);
+    setShowCartPreview(false);
+    window.scrollTo(0, 0);
+  }
   const activeHeroImage =
     photoOverrides['hero_banner'] && !String(photoOverrides['hero_banner']).startsWith('data:image/jpeg')
       ? photoOverrides['hero_banner']
       : heroImg;
 
   const resetHome = () => {
+    leaveProduct();
     setViewMode('store');
     setCat('All');
     setQ('');
     setCurrentPage(1);
     setShowMoreMenu(false);
-    setSelectedPhoto(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -528,13 +576,12 @@ export default function App() {
     });
     setCheckoutError('');
     setCheckout({ items, fromCart });
-    setSelectedPhoto(null);
     window.location.hash = '/checkout';
   };
 
   const placeOrderNow = (item) => {
     const size = item.size || PHOTO_SIZES[0].label;
-    openCheckout([{ ...item, size, qty: Math.min(999, Math.max(1, Math.trunc(Number(item.qty) || 1))), price: getSizePrice(size, Number(item.price) || 75) }], false);
+    openCheckout([{ ...item, size, qty: Math.min(999, Math.max(1, Math.trunc(Number(item.qty) || 1))), price: Number(item.price ?? getSizePrice(size)) }], false);
   };
 
   const checkoutCart = () => {
@@ -756,9 +803,6 @@ export default function App() {
       ...prev,
       [editingPhotoId]: nextUrl
     }));
-    if (selectedPhoto && selectedPhoto._id === editingPhotoId) {
-      setSelectedPhoto((prev) => (prev ? { ...prev, image: nextUrl } : null));
-    }
     setEditingPhotoId(null);
     setEditPhotoUrl('');
     setEditPhotoPreview('');
@@ -838,19 +882,19 @@ export default function App() {
 
             <nav className="hidden md:flex items-center gap-5 text-xs font-medium text-slate-200 relative">
               <button
-                onClick={() => { setViewMode('store'); setCat('All'); }}
+                onClick={() => { leaveProduct(); setViewMode('store'); setCat('All'); }}
                 className="hover:text-white transition cursor-pointer"
               >
                 {t.prints}
               </button>
               <button
-                onClick={() => setViewMode('custom')}
+                onClick={() => { leaveProduct(); setViewMode('custom'); }}
                 className="hover:text-white transition cursor-pointer"
               >
                 {t.customSize}
               </button>
               <button
-                onClick={() => { setViewMode('store'); setCat('Country Stickers'); }}
+                onClick={() => { leaveProduct(); setViewMode('store'); setCat('Country Stickers'); }}
                 className="hover:text-white transition cursor-pointer"
               >
                 {t.stickers}
@@ -979,6 +1023,21 @@ export default function App() {
         </div>
       </header>
 
+      {activeProductSlug ? (
+        <ProductPage
+          key={activeProduct?.slug || activeProductSlug + '-loading'}
+          item={activeProduct} loading={catalogLoading} failed={catalogError} lang={lang} t={t}
+          sizes={PHOTO_SIZES} getSizePrice={getSizePrice}
+          goBack={event => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            leaveProduct();
+          }}
+          addToCart={addToCart} orderNow={placeOrderNow} user={user} onLogin={() => openAuthFor('login')}
+          editPhoto={isAdmin && activeProduct ? () => startAdminPhotoEdit(activeProduct._id, activeProduct.image) : null}
+        />
+      ) : (
+        <>
       <div className="bg-[#f4f7fb] border-b border-slate-200/80 py-7 px-4">
         <div className="max-w-4xl mx-auto text-center space-y-4">
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0b192c] tracking-tight">
@@ -986,19 +1045,24 @@ export default function App() {
           </h1>
 
           <div className="max-w-3xl mx-auto bg-white rounded-lg border border-slate-300 flex items-center overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setViewMode(viewMode === 'store' ? 'custom' : 'store')}
-              className="px-3.5 py-3 text-xs font-bold text-slate-700 bg-slate-50 border-r border-slate-200 hover:bg-slate-100 cursor-pointer shrink-0"
-            >
-              {viewMode === 'store' ? `${t.prints} ▾` : `${t.customSize} ▾`}
-            </button>
+            <div className="relative shrink-0 self-stretch border-r border-slate-200 bg-slate-50">
+              <select
+                aria-label={lang === 'bn' ? 'প্রিন্টের ধরন' : 'Print type'}
+                value={viewMode}
+                onChange={event => setViewMode(event.target.value)}
+                className="h-full cursor-pointer appearance-none rounded-l-lg bg-transparent py-3 pl-3 pr-7 text-xs font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 sm:pl-3.5"
+              >
+                <option value="store">{t.prints}</option>
+                <option value="custom">{t.customSize}</option>
+              </select>
+              <span aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-600">▾</span>
+            </div>
             <input
               type="text"
               value={q}
               onChange={(e) => { setViewMode('store'); setQ(e.target.value); }}
               placeholder={t.searchPlaceholder}
-              className="flex-1 px-4 py-3 text-xs sm:text-sm text-slate-900 focus:outline-none"
+              className="min-w-0 flex-1 px-3 py-3 text-xs text-slate-900 focus:outline-none sm:px-4 sm:text-sm"
             />
             <button
               type="button"
@@ -1011,11 +1075,11 @@ export default function App() {
 
           <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-600">
             <span className="font-bold text-slate-800">{t.quickSizes}</span>
-            <button onClick={() => setViewMode('custom')} className="underline hover:text-[#12a150] cursor-pointer">
+            <button onClick={() => { leaveProduct(); setViewMode('custom'); }} className="underline hover:text-[#12a150] cursor-pointer">
               {t.originalSize}
             </button>
             <span>•</span>
-            <button onClick={() => { setViewMode('store'); setCat('Country Stickers'); }} className="underline hover:text-[#12a150] cursor-pointer">
+            <button onClick={() => { leaveProduct(); setViewMode('store'); setCat('Country Stickers'); }} className="underline hover:text-[#12a150] cursor-pointer">
               Country Stickers
             </button>
             <span>•</span>
@@ -1049,7 +1113,7 @@ export default function App() {
             </p>
             <div className="pt-2 flex flex-wrap items-center gap-3">
               <button
-                onClick={() => setViewMode('custom')}
+                onClick={() => { leaveProduct(); setViewMode('custom'); }}
                 className="px-4 py-2.5 rounded-lg bg-[#12a150] hover:bg-emerald-600 text-white font-extrabold text-xs transition cursor-pointer"
               >
                 {t.uploadCustomBtn}
@@ -1086,7 +1150,7 @@ export default function App() {
                 type="button"
                 onClick={() => startAdminPhotoEdit('hero_banner', activeHeroImage)}
                 title={t.changePhotoTitle}
-                className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-[#0b192c]/90 hover:bg-[#12a150] text-white flex items-center justify-center shadow cursor-pointer"
+                className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-[#0b192c]/90 hover:bg-[#12a150] text-white flex items-center justify-center shadow cursor-pointer"
               >
                 <PhotoReplaceIcon className="w-4 h-4" />
               </button>
@@ -1124,12 +1188,7 @@ export default function App() {
               {paginatedPhotos.map((it) => (
                 <article
                   key={it._id}
-                  onClick={() => {
-                    setSelectedPhoto(it);
-                    setModalSize(PHOTO_SIZES[0].label);
-                    setModalQty(1);
-                  }}
-                  className="bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-slate-300 hover:shadow-md transition flex flex-col cursor-pointer"
+                  className="relative flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:border-slate-300 hover:shadow-md"
                 >
                   <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
                     <img
@@ -1145,7 +1204,7 @@ export default function App() {
                           startAdminPhotoEdit(it._id, it.image);
                         }}
                         title={t.changePhotoTitle}
-                        className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-[#0b192c]/90 hover:bg-[#12a150] text-white flex items-center justify-center shadow cursor-pointer"
+                        className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-[#0b192c]/90 hover:bg-[#12a150] text-white flex items-center justify-center shadow cursor-pointer"
                       >
                         <PhotoReplaceIcon className="w-4 h-4" />
                       </button>
@@ -1157,13 +1216,18 @@ export default function App() {
                       <div className="text-[11px] font-bold text-[#12a150] uppercase tracking-wide">
                         {it.category} • {it.size}
                       </div>
-                      <h3 className="font-bold text-sm text-[#0b192c] mt-0.5">{it.name}</h3>
+                      <h3 className="mt-0.5 text-sm font-bold text-[#0b192c]">
+                        <a href={`/product/${encodeURIComponent(it.slug)}`} onClick={event => openProduct(event, it.slug)}
+                          className="after:absolute after:inset-0 hover:underline focus-visible:underline">
+                          {it.name}
+                        </a>
+                      </h3>
                       <p className="text-xs text-slate-500 mt-0.5">{it.finish}</p>
                     </div>
 
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100"
+                      className="relative z-10 flex items-center justify-between gap-2 border-t border-slate-100 pt-3"
                     >
                       <span className="font-extrabold text-sm text-[#0b192c]">৳{it.price}</span>
                       <div className="flex items-center gap-1.5">
@@ -1350,6 +1414,8 @@ export default function App() {
           </form>
         )}
       </main>
+        </>
+      )}
 
       <footer className="mt-14 bg-[#0b192c] text-slate-300 text-xs border-t border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-wrap items-center justify-between gap-4">
@@ -1362,118 +1428,6 @@ export default function App() {
           </div>
         </div>
       </footer>
-
-      {selectedPhoto && (
-        <div
-          onClick={() => setSelectedPhoto(null)}
-          className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200 grid grid-cols-1 md:grid-cols-2"
-          >
-            <div className="relative bg-slate-100 flex items-center justify-center p-4">
-              <img src={selectedPhoto.image} alt={selectedPhoto.name} className="max-h-80 w-full object-contain rounded-lg" />
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => startAdminPhotoEdit(selectedPhoto._id, selectedPhoto.image)}
-                  title={t.changePhotoTitle}
-                  className="absolute top-3 right-3 w-8 h-8 rounded-full bg-[#0b192c]/90 hover:bg-[#12a150] text-white flex items-center justify-center shadow cursor-pointer"
-                >
-                  <PhotoReplaceIcon className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-            <div className="p-5 flex flex-col justify-between space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-[11px] font-bold text-[#12a150] uppercase">{selectedPhoto.category}</div>
-                    <h3 className="text-lg font-extrabold text-[#0b192c]">{selectedPhoto.name}</h3>
-                  </div>
-                  <button
-                    onClick={() => setSelectedPhoto(null)}
-                    className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-bold cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {selectedPhoto.description}
-                </p>
-
-                <div className="pt-2 space-y-2.5">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">{t.selectSizeLabel}</label>
-                    <select
-                      value={modalSize}
-                      onChange={(e) => setModalSize(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold bg-white"
-                    >
-                      {PHOTO_SIZES.map((sz) => (
-                        <option key={sz.id} value={sz.label}>
-                          {sz.label} — ৳{sz.price}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">{t.qtyLabel}</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={modalQty}
-                      onChange={(e) => setModalQty(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                <div className="flex items-center justify-between text-sm font-extrabold">
-                  <span>{t.totalPriceLabel}</span>
-                  <span className="text-[#0d7a3c]">৳{getSizePrice(modalSize, selectedPhoto.price) * modalQty}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      addToCart(
-                        {
-                          ...selectedPhoto,
-                          size: modalSize,
-                          price: getSizePrice(modalSize, selectedPhoto.price),
-                          qty: modalQty
-                        }
-                      );
-                      setSelectedPhoto(null);
-                    }}
-                    className="flex-1 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold cursor-pointer"
-                  >
-                    {t.addToCart}
-                  </button>
-                  <button
-                    onClick={() =>
-                      placeOrderNow({
-                        ...selectedPhoto,
-                        size: modalSize,
-                        price: getSizePrice(modalSize, selectedPhoto.price),
-                        qty: modalQty
-                      })
-                    }
-                    className="flex-1 py-2.5 rounded-lg bg-[#12a150] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
-                  >
-                    {t.orderNow}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {isAdmin && editingPhotoId && (
         <div
@@ -1731,7 +1685,7 @@ export default function App() {
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => { setShowFounderModal(false); setViewMode('custom'); }}
+                  onClick={() => { setShowFounderModal(false); leaveProduct(); setViewMode('custom'); }}
                   className="px-4 py-2 rounded-lg bg-[#12a150] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
                 >
                   {t.uploadCustomBtn}
