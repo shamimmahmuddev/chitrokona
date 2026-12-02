@@ -112,4 +112,23 @@ BEGIN
   )');
 END;
 
+IF COL_LENGTH(N'dbo.Users', N'isBlocked') IS NULL
+  ALTER TABLE dbo.Users ADD isBlocked bit NOT NULL DEFAULT 0;
+
+IF COL_LENGTH(N'dbo.Reports', N'status') IS NULL
+  ALTER TABLE dbo.Reports ADD status varchar(12) NOT NULL DEFAULT 'Open'
+    CHECK (status IN ('Open', 'Reviewed', 'Resolved'));
+
+IF OBJECT_ID(N'dbo.Coupons', N'U') IS NULL
+  CREATE TABLE dbo.Coupons (
+    code varchar(32) NOT NULL PRIMARY KEY,
+    kind varchar(10) NOT NULL CHECK (kind IN ('fixed','percent')),
+    amount decimal(12,2) NOT NULL CHECK (amount > 0),
+    expiresOn date NULL,
+    minimum decimal(12,2) NOT NULL CHECK (minimum >= 0),
+    usageLimit int NULL CHECK (usageLimit > 0),
+    usedCount int NOT NULL DEFAULT 0,
+    active bit NOT NULL DEFAULT 1
+  );
+
 COMMIT TRANSACTION;

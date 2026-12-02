@@ -19,7 +19,23 @@ export async function initializeSchema() {
 }
 
 export async function query(statement, params = {}) {
-  const request = pool.request();
+  return runQuery(pool.request(), statement, params);
+}
+
+async function runQuery(request, statement, params) {
   for (const [name, value] of Object.entries(params)) request.input(name, value);
   return (await request.query(statement)).recordset;
+}
+
+export async function inTransaction(work) {
+  const transaction = pool.transaction();
+  await transaction.begin();
+  try {
+    const value = await work((statement, params = {}) => runQuery(transaction.request(), statement, params));
+    await transaction.commit();
+    return value;
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
 }

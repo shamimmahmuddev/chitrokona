@@ -2,6 +2,7 @@ import express from 'express';
 import { deliveryDistricts } from '../config/deliveryDistricts.js';
 import {
   createOrder,
+  previewCoupon,
   uploadCustomDesign,
   getMyOrders,
   getAllOrders,
@@ -17,6 +18,7 @@ router.get('/delivery-districts', (_req, res) => res.json({ divisions: deliveryD
 router.post('/upload-custom', upload.single('image'), uploadCustomDesign);
 const optionalAuth = (req, res, next) => req.headers.authorization ? protect(req, res, next) : next();
 
+router.post('/coupon', optionalAuth, previewCoupon);
 router.route('/').post(optionalAuth, upload.single('screenshot'), createOrder).get(protect, admin, getAllOrders);
 router.get('/my-orders', protect, getMyOrders);
 router.put('/:id/confirmation', protect, admin, confirmOrder);

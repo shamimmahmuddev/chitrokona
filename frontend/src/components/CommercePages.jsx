@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import API from '../api';
+import StoreLogo from './StoreLogo';
 import { configurationDetails } from './FrameConfigurator';
 import PaymentOptions, { paymentLabels } from './PaymentOptions';
 
@@ -11,11 +12,12 @@ const copy = {
     empty: 'Your cart is empty.', summary: 'Order summary', subtotal: 'Subtotal', shipping: 'Delivery charge',
     calculated: 'Select a district', total: 'Total', payment: 'Payment method',
     cod: 'Cash on delivery', codInfo: 'Pay when your order arrives.',
-    name: 'Full name', phone: 'Phone number', email: 'Email (optional)', address: 'Delivery address',
+    name: 'Full name', phone: 'Mobile number', email: 'Email', address: 'Delivery address',
+    required: 'This field is required.', invalidPhone: 'Enter an 11-digit Bangladesh mobile number starting with 01.', invalidEmail: 'Enter a valid email address.',
     city: 'Delivery district', chooseDistrict: 'Choose a district', loadingDistricts: 'Loading districts…', districtError: 'Could not load districts.', retry: 'Try again', quantity: 'Quantity', remove: 'Remove', place: 'Place order',
     saving: 'Placing order…', thanks: 'Order placed successfully', number: 'Order number',
     status: 'Status', pending: 'Pending', missing: 'No order confirmation in this tab.',
-    items: 'Items',
+    items: 'Items', discount: 'Discount', coupon: 'Discount code', apply: 'Apply',
   },
   bn: {
     added: 'কার্টে যোগ হয়েছে', close: 'কার্ট প্রিভিউ বন্ধ করুন', viewCart: 'কার্ট দেখুন', shop: 'কেনাকাটা চালিয়ে যান',
@@ -23,11 +25,12 @@ const copy = {
     empty: 'আপনার কার্ট খালি।', summary: 'অর্ডারের সারাংশ', subtotal: 'পণ্যের মোট', shipping: 'ডেলিভারি চার্জ',
     calculated: 'জেলা বেছে নিন', total: 'সর্বমোট', payment: 'পেমেন্টের পদ্ধতি',
     cod: 'ক্যাশ অন ডেলিভারি', codInfo: 'পণ্য হাতে পেয়ে টাকা দিন।',
-    name: 'পুরো নাম', phone: 'ফোন নম্বর', email: 'ইমেইল (ঐচ্ছিক)', address: 'ডেলিভারির ঠিকানা',
+    name: 'পুরো নাম', phone: 'মোবাইল নম্বর', email: 'ইমেইল', address: 'ডেলিভারির ঠিকানা',
+    required: 'এই ঘরটি পূরণ করুন।', invalidPhone: '০১ দিয়ে শুরু হয় এমন ১১ সংখ্যার মোবাইল নম্বর ইংরেজি অঙ্কে লিখুন।', invalidEmail: 'সঠিক ইমেইল ঠিকানা লিখুন।',
     city: 'ডেলিভারির জেলা', chooseDistrict: 'জেলা বেছে নিন', loadingDistricts: 'জেলার তালিকা লোড হচ্ছে…', districtError: 'জেলার তালিকা লোড করা যায়নি।', retry: 'আবার চেষ্টা করুন', quantity: 'পরিমাণ', remove: 'সরান', place: 'অর্ডার দিন',
     saving: 'অর্ডার হচ্ছে…', thanks: 'অর্ডার সফলভাবে দেওয়া হয়েছে', number: 'অর্ডার নম্বর',
     status: 'স্ট্যাটাস', pending: 'অপেক্ষমাণ', missing: 'এই ট্যাবে কোনো অর্ডার নিশ্চিতকরণ নেই।',
-    items: 'পণ্য',
+    items: 'পণ্য', discount: 'ছাড়', coupon: 'ডিসকাউন্ট কোড', apply: 'প্রয়োগ করুন',
   },
 };
 
@@ -110,12 +113,13 @@ function ProductList({ items, editable, setQuantity, removeItem, t }) {
   );
 }
 
-function Summary({ t, subtotal, deliveryCharge, total, children }) {
+function Summary({ t, subtotal, deliveryCharge, total, coupon, children }) {
   return (
     <aside className={card + ' self-start'}>
       <h2 className="mb-4 text-lg font-bold">{t.summary}</h2>
       <dl className="space-y-3 text-sm">
         <div className="flex justify-between gap-4"><dt>{t.subtotal}</dt><dd>{money(subtotal)}</dd></div>
+        {coupon && <div className="flex justify-between gap-4 text-emerald-800"><dt>{t.discount} ({coupon.code})</dt><dd>−{money(coupon.discount)}</dd></div>}
         <div className="flex justify-between gap-4"><dt>{t.shipping}</dt><dd>{deliveryCharge == null ? t.calculated : money(deliveryCharge)}</dd></div>
         <div className="flex justify-between gap-4 border-t border-slate-200 pt-3 font-bold"><dt>{t.total}</dt><dd>{total == null ? '—' : money(total)}</dd></div>
       </dl>
@@ -125,7 +129,7 @@ function Summary({ t, subtotal, deliveryCharge, total, children }) {
 }
 
 export default function CommercePages({
-  page, lang, cart, checkout, delivery, receipt, pending, error,
+  page, lang, brandSub, cart, checkout, delivery, receipt, pending, error,
   setQuantity, removeItem, beginCheckout, changeDelivery, submitOrder,
 }) {
   const t = copy[lang] || copy.en;
@@ -141,6 +145,48 @@ export default function CommercePages({
   const [districts, setDistricts] = useState(null);
   const [districtError, setDistrictError] = useState(false);
   const [districtRequest, setDistrictRequest] = useState(0);
+  const [couponInput, setCouponInput] = useState('');
+  const [coupon, setCoupon] = useState(null);
+  const [couponError, setCouponError] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  async function applyCoupon(event) {
+    event.preventDefault();
+    setApplyingCoupon(true);
+    setCouponError('');
+    try {
+      const { data } = await API.post('/orders/coupon', {
+        code: couponInput,
+        items: items.map(item => ({
+          sticker: item._id, title: item.name, quantity: item.qty, configuration: item.configuration,
+          isCustom: item.category === 'Custom Photo',
+        })),
+      });
+      setCoupon(data);
+    } catch (error) {
+      setCoupon(null);
+      setCouponError(error.response?.data?.message || 'Could not apply the discount code.');
+    } finally {
+      setApplyingCoupon(false);
+    }
+  }
+
+  const [deliveryErrors, setDeliveryErrors] = useState({});
+  const requiredMark = <span aria-hidden="true" className="ml-1 text-rose-700">*</span>;
+  const fieldValidation = name => ({
+    required: true,
+    'aria-invalid': Boolean(deliveryErrors[name]),
+    'aria-describedby': deliveryErrors[name] ? `delivery-${name}-error` : undefined,
+    onInvalid: event => {
+      const message = !event.currentTarget.value.trim() ? t.required
+        : name === 'phone' ? t.invalidPhone : name === 'email' ? t.invalidEmail : t.required;
+      setDeliveryErrors(previous => ({ ...previous, [name]: message }));
+    },
+    onChange: event => {
+      const { value, validity } = event.currentTarget;
+      if (validity.valid) setDeliveryErrors(previous => ({ ...previous, [name]: '' }));
+      changeDelivery(name, value);
+    },
+  });
   useEffect(() => {
     if (!isCheckout) return;
     const controller = new AbortController();
@@ -166,7 +212,7 @@ export default function CommercePages({
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-700 bg-[#0b192c] text-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <a href="#/" className="text-lg font-extrabold tracking-wide">CHITROKONA</a>
+          <a href="#/" className="rounded-md focus-visible:outline-2 focus-visible:outline-emerald-300"><StoreLogo subText={brandSub} /></a>
           <a href="#/"
             className="group inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-300/10 px-3.5 py-2 text-xs font-semibold text-emerald-100 transition-colors hover:border-emerald-200/70 hover:bg-emerald-200 hover:text-[#0b192c] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200 sm:px-4 sm:text-sm">
             <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:-translate-x-0.5" />
@@ -184,7 +230,8 @@ export default function CommercePages({
         <h1 className="mb-6 text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
 
         {isConfirmation ? (
-          <section className={card + ' max-w-2xl'}>
+          <div className={receipt?.customer ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]' : 'max-w-2xl'}>
+          <section className={card}>
             {receipt ? (
               <>
                 <p role="status" className="text-lg font-bold text-emerald-800">{t.thanks}</p>
@@ -197,6 +244,9 @@ export default function CommercePages({
                   {receipt.subtotal != null && (
                     <div><dt className="text-slate-600">{t.subtotal}</dt><dd className="font-semibold">{money(receipt.subtotal)}</dd></div>
                   )}
+                  {receipt.discount > 0 && (
+                    <div><dt className="text-slate-600">{t.discount} ({receipt.couponCode})</dt><dd className="font-semibold">−{money(receipt.discount)}</dd></div>
+                  )}
                   {receipt.deliveryCharge != null && (
                     <div><dt className="text-slate-600">{t.shipping}</dt><dd className="font-semibold">{money(receipt.deliveryCharge)}</dd></div>
                   )}
@@ -207,6 +257,23 @@ export default function CommercePages({
             ) : <p className="mb-5 text-sm text-slate-600">{t.missing}</p>}
             <a href="#/" className={primary}>{t.shop}</a>
           </section>
+          {receipt?.customer && (
+            <section className={card} aria-labelledby="confirmation-delivery">
+              <h2 id="confirmation-delivery" className="text-lg font-bold">{t.info}</h2>
+              <dl className="mt-4 space-y-4 text-sm">
+                {['name', 'phone', 'email', 'address', 'city'].filter(field => receipt.customer[field]).map(field => (
+                  <div key={field}>
+                    <dt className="text-slate-600">{t[field]}</dt>
+                    <dd className="mt-0.5 whitespace-pre-line break-words font-semibold">{receipt.customer[field]}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-4 border-t border-slate-200 pt-3 text-sm text-slate-600">
+                {lang === 'bn' ? 'বাংলাদেশের মধ্যে ডেলিভারি' : 'Delivery within Bangladesh'}
+              </p>
+            </section>
+          )}
+          </div>
         ) : !items.length ? (
           <section className={card}>
             <p className="mb-5 text-slate-600">{t.empty}</p>
@@ -222,21 +289,22 @@ export default function CommercePages({
               {isCheckout && (
                 <section className={card}>
                   <h2 className="mb-4 text-lg font-bold">{t.info}</h2>
-                  <form id="checkout-delivery" onSubmit={submitOrder} className="space-y-4">
+                  <form id="checkout-delivery" onSubmit={event => submitOrder(event, coupon?.code)} className="space-y-4">
                     {fields.map(([name, type, autoComplete]) => (
                       <label key={name} className="block text-sm font-semibold">
-                        {t[name]}
-                        <input required={name !== 'email'} type={type} value={delivery[name]}
+                        {t[name]}{requiredMark}
+                        <input {...fieldValidation(name)} type={type} value={delivery[name]}
+                          inputMode={name === 'phone' ? 'numeric' : undefined}
+                          pattern={name === 'phone' ? '01[0-9]{9}' : name === 'email' ? /[^\s@]+@[^\s@]+\.[^\s@]+/.source : /.*\S.*/.source}
                           autoComplete={autoComplete} maxLength={name === 'email' ? 320 : 250}
-                          onChange={event => changeDelivery(name, event.target.value)}
-                          className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2" />
+                          className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 aria-invalid:border-rose-600" />
+                        {deliveryErrors[name] && <span id={`delivery-${name}-error`} className="mt-1 block text-rose-700">{deliveryErrors[name]}</span>}
                       </label>
                     ))}
                     <label className="block text-sm font-semibold">
-                      {t.city}
-                      <select required disabled={!districts} value={district?.name ?? ''} autoComplete="address-level2"
-                        onChange={event => changeDelivery('city', event.target.value)}
-                        className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:bg-slate-100">
+                      {t.city}{requiredMark}
+                      <select {...fieldValidation('city')} disabled={!districts} value={district?.name ?? ''} autoComplete="address-level2"
+                        className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:bg-slate-100 aria-invalid:border-rose-600">
                         <option value="">{t.chooseDistrict}</option>
                         {districts?.map(division => (
                           <optgroup key={division.name} label={lang === 'bn' ? division.nameBn : division.name}>
@@ -246,6 +314,7 @@ export default function CommercePages({
                           </optgroup>
                         ))}
                       </select>
+                      {deliveryErrors.city && <span id="delivery-city-error" className="mt-1 block text-rose-700">{deliveryErrors.city}</span>}
                     </label>
                     {districtError ? (
                       <p role="alert" className="text-sm text-rose-700">
@@ -261,12 +330,24 @@ export default function CommercePages({
               )}
             </div>
             <div className="space-y-4">
-              <Summary t={t} subtotal={subtotal} deliveryCharge={deliveryCharge} total={isCheckout && deliveryCharge == null ? null : subtotal + (deliveryCharge ?? 0)}>
+              <Summary t={t} subtotal={isCheckout ? coupon?.subtotal ?? subtotal : subtotal}
+                deliveryCharge={deliveryCharge} coupon={isCheckout ? coupon : null}
+                total={isCheckout && deliveryCharge == null ? null : (isCheckout ? (coupon?.subtotal ?? subtotal) - (coupon?.discount ?? 0) : subtotal) + (deliveryCharge ?? 0)}>
                 {isCart && <button type="button" onClick={beginCheckout} className={primary + ' mt-5 w-full'}>{t.checkout}</button>}
                 {isCheckout && (
                   <>
+                    <form className="mt-4" onSubmit={applyCoupon}>
+                      <label htmlFor="checkout-coupon" className="text-sm font-semibold">{t.coupon}</label>
+                      <div className="mt-1.5 flex gap-2">
+                        <input id="checkout-coupon" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                          value={couponInput} maxLength={32} disabled={applyingCoupon || pending}
+                          onChange={event => { setCouponInput(event.target.value); setCoupon(null); setCouponError(''); }} />
+                        <button type="submit" className={primary} disabled={!couponInput.trim() || applyingCoupon || pending}>{t.apply}</button>
+                      </div>
+                      {couponError && <p role="alert" className="mt-2 text-sm text-rose-700">{couponError}</p>}
+                    </form>
                     {error && <p role="alert" className="mt-4 text-sm font-medium text-rose-700">{error}</p>}
-                    <button type="submit" form="checkout-delivery" disabled={pending || !districts} className={primary + ' mt-5 w-full'}>
+                    <button type="submit" form="checkout-delivery" disabled={pending || applyingCoupon || !districts} className={primary + ' mt-5 w-full'}>
                       {pending ? t.saving : t.place}
                     </button>
                     <a href="#/cart" className="mt-3 block text-center text-sm font-semibold text-slate-700 underline">{t.viewCart}</a>

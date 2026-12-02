@@ -8,6 +8,7 @@ import authRoutes from './src/routes/authRoutes.js';
 import stickerRoutes from './src/routes/stickerRoutes.js';
 import orderRoutes from './src/routes/orderRoutes.js';
 import aiRoutes from './src/routes/aiRoutes.js';
+import adminRoutes from './src/routes/adminRoutes.js';
 import reportRoutes from './src/routes/reportRoutes.js';
 
 const app = express();
@@ -46,6 +47,7 @@ app.use('/api/stickers', stickerRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/admin', adminRoutes);
 
 const PORT = process.env.PORT || 5001;
 app.listen(Number(PORT), process.env.HOST || '127.0.0.1', () => console.log(`Server running on http://localhost:${PORT}`));

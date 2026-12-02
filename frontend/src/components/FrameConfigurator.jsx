@@ -126,11 +126,12 @@ export default function FrameConfigurator({
   const showFrame = mode !== 'print-only';
   const needsPhoto = mode !== 'frame-only' && requiresUpload;
   const canPrice = Boolean(selectedSize && (!showFrame || selectedFrame?.prices[selectedSize.id] != null));
-  const unitPrice = canPrice
-    ? (mode === 'frame-only' ? 0 : selectedSize.price) + (showFrame ? selectedFrame.prices[selectedSize.id] : 0)
-    : 0;
+  const printPrice = mode === 'frame-only' ? 0 : selectedSize?.price ?? 0;
+  const framePrice = showFrame ? selectedFrame?.prices[selectedSize?.id] ?? 0 : 0;
+  const unitPrice = printPrice + framePrice;
   const qty = Number(quantity);
-  const validSelection = canPrice && Number.isInteger(qty) && qty >= 1 && qty <= 999 && (!needsPhoto || Boolean(item.image));
+  const showPrice = canPrice && Number.isInteger(qty) && qty >= 1 && qty <= 999;
+  const validSelection = showPrice && (!needsPhoto || Boolean(item.image));
 
   function setPurchaseMode(nextMode) {
     if (nextMode !== 'print-only' && !standardIds.has(sizeId)) setSizeId('4x6');
@@ -236,9 +237,24 @@ export default function FrameConfigurator({
           </label>}
         </div>
         {!catalog && showFrame && <p className="mt-3 text-sm text-slate-600">{bn ? 'ফ্রেমের দাম পাওয়া যায়নি।' : 'Frame prices are unavailable.'}</p>}
-        <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4 font-bold">
-          <span>{labels.totalPriceLabel}</span><span aria-live="polite">{canPrice && qty > 0 ? taka(unitPrice * qty) : '—'}</span>
-        </div>
+        <dl className="mt-5 space-y-2 border-t border-slate-200 pt-4 text-sm tabular-nums">
+          {mode !== 'frame-only' && (
+            <div className="flex items-center justify-between gap-3 text-slate-700">
+              <dt>{bn ? 'প্রিন্টের দাম' : 'Print price'}</dt>
+              <dd>{showPrice ? taka(printPrice * qty) : '—'}</dd>
+            </div>
+          )}
+          {showFrame && (
+            <div className="flex items-center justify-between gap-3 text-slate-700">
+              <dt>{bn ? 'ফ্রেমের দাম' : 'Frame price'}</dt>
+              <dd>{showPrice ? taka(framePrice * qty) : '—'}</dd>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-3 text-base font-bold">
+            <dt>{labels.totalPriceLabel}</dt>
+            <dd aria-live="polite">{showPrice ? taka(unitPrice * qty) : '—'}</dd>
+          </div>
+        </dl>
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           <button type="button" disabled={!validSelection} onClick={() => purchase(addToCart)}
             className="min-h-11 rounded-lg border border-emerald-700 px-4 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">{labels.addToCart}</button>

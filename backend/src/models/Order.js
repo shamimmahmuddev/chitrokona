@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { query } from '../config/db.js';
+import { inTransaction, query } from '../config/db.js';
 
-const orderStatuses = ['Pending', 'Confirmed', 'Printing', 'Shipped', 'Delivered', 'Cancelled'];
+const orderStatuses = ['Pending', 'Confirmed', 'Printing', 'Shipped', 'Out for delivery', 'Delivered', 'Cancelled'];
 const paymentStatuses = ['Unpaid', 'Pending Verification', 'Paid', 'Failed'];
 
 function toOrder({ id, userId, details, createdAt, updatedAt, userName, userEmail, userPhone }) {
@@ -10,8 +10,10 @@ function toOrder({ id, userId, details, createdAt, updatedAt, userName, userEmai
   return { _id: id, ...(user === null && userName === undefined ? {} : { user }), ...JSON.parse(details), createdAt, updatedAt };
 }
 
+import { redeemCoupon } from './Coupon.js';
+
 export default {
-  async create({ user, orderType, customerInfo, items, paymentInfo, subtotal, discount, deliveryCharge, totalAmount }) {
+  async create({ user, orderType, customerInfo, items, paymentInfo, subtotal, deliveryCharge, couponCode }) {
     const customer = {
       name: customerInfo.name.trim(), phone: customerInfo.phone.trim(), address: customerInfo.address,
       city: customerInfo.city ?? 'Dhaka', email: customerInfo.email?.trim() ?? '', note: customerInfo.note ?? '',
@@ -26,7 +28,7 @@ export default {
         !['bKash', 'Nagad', 'Rocket', 'COD', 'Card'].includes(payment.method) ||
         !paymentStatuses.includes(payment.paymentStatus) ||
         !customer.name || !customer.phone || typeof customer.address !== 'string' || !customer.address ||
-        ![subtotal, discount, deliveryCharge, totalAmount].every(Number.isFinite) ||
+        ![subtotal, deliveryCharge].every(Number.isFinite) ||
         !Array.isArray(items) || !items.length) {
       throw new Error('Invalid order details');
     }
@@ -42,7 +44,10 @@ export default {
         ...(configuration ? { configuration } : {}),
       };
     });
-    const [row] = await query(`
+    return inTransaction(async run => {
+    const discount = couponCode ? await redeemCoupon(run, couponCode, subtotal) : 0;
+    const totalAmount = Math.round((subtotal - discount + deliveryCharge) * 100) / 100;
+    const [row] = await run(`
       INSERT INTO dbo.Orders (id, userId, details) OUTPUT inserted.*
       VALUES (@id, @userId, @details)
     `, {
@@ -50,9 +55,11 @@ export default {
       details: JSON.stringify({
         orderType, customerInfo: customer, items: orderItems, paymentInfo: payment,
         subtotal, discount, deliveryCharge, totalAmount, orderStatus: 'Pending',
+        ...(couponCode ? { couponCode } : {}),
       }),
     });
     return toOrder(row);
+    });
   },
 
   async listForUser(userId) {

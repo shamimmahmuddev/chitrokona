@@ -18,6 +18,7 @@ export const protect = async (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({ success: false, message: 'User not found' });
     }
+    if (req.user.isBlocked) return res.status(403).json({ message: 'This account is blocked.' });
     next();
   } catch (error) {
     return res.status(401).json({ success: false, message: 'Not authorized, token invalid' });

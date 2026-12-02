@@ -8,6 +8,7 @@ import FrameConfigurator from './components/FrameConfigurator';
 import AdminDashboard from './components/AdminDashboard';
 import AboutPage from './components/AboutPage';
 import ReportForm from './components/ReportForm';
+import StoreLogo from './components/StoreLogo';
 import heroImg from './assets/hero.png';
 import { ChatGPTStudioModal, SettingsModal, UserDashboardModal } from './components/ProStudioModals';
 
@@ -199,28 +200,6 @@ function detectInitialLang() {
     }
   } catch {}
   return 'en';
-}
-
-function ChitroKonaLogo({ subText }) {
-  return (
-    <div className="flex items-center gap-2.5 select-none">
-      <div className="h-9 px-2 rounded-lg bg-[#f8fafc] border border-amber-400/70 flex items-center justify-center shadow-xs overflow-hidden">
-        <svg className="w-7 h-7" viewBox="0 0 120 80" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M12 24V12H24M96 12H108V24M12 56V68H24M96 68H108V56" stroke="#0c261b" strokeWidth="4.5" strokeLinecap="square" />
-          <path d="M12 24V12H24M96 12H108V24M12 56V68H24M96 68H108V56" stroke="#d4a024" strokeWidth="1.5" strokeLinecap="square" />
-          <circle cx="60" cy="40" r="24" fill="#0c261b" stroke="#d4a024" strokeWidth="2.5" />
-          <circle cx="60" cy="40" r="9" fill="#f8fafc" />
-          <path d="M84 52c8-2 16-9 22-18-3 8-9 15-17 19l5 6-10-1z" fill="#0c261b" stroke="#d4a024" strokeWidth="1.2" strokeLinejoin="round" />
-        </svg>
-      </div>
-      <div className="leading-tight text-left">
-        <div className="font-extrabold text-sm sm:text-base tracking-wide text-white">CHITROKONA</div>
-        <div className="hidden sm:block text-[9px] font-bold uppercase tracking-wider text-amber-300/90">
-          {subText}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function AdminShieldIcon({ className = 'w-4 h-4' }) {
@@ -434,7 +413,7 @@ export default function App() {
   });
   const isAdmin = user?.role === 'admin';
   const [showOrdersModal, setShowOrdersModal] = useState(false);
-  const [showReport, setShowReport] = useState(false);
+  const isReportPage = /^\/report-issue\/?$/.test(window.location.pathname);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -488,7 +467,7 @@ export default function App() {
 
   useEffect(() => {
     const syncRoute = () => {
-      if ((readProductSlug() || readCategorySlug() || readAdminPage() || readAboutPage() || readCustomSizePage() || readFramesPage()) && window.location.hash.startsWith('#/')) {
+      if ((readProductSlug() || readCategorySlug() || readAdminPage() || readAboutPage() || readCustomSizePage() || readFramesPage() || /^\/report-issue\/?$/.test(window.location.pathname)) && window.location.hash.startsWith('#/')) {
         window.history.replaceState(null, '', '/' + window.location.hash);
       }
       setActiveProductSlug(readProductSlug());
@@ -542,7 +521,7 @@ export default function App() {
   }, [photoOverrides]);
 
   useEffect(() => {
-    if (!isFramesPage && !isCustomSizePage && !activeProductSlug) return;
+    if (!isFramesPage && !isCustomSizePage && !activeProductSlug && !isAdminPage) return;
     const controller = new AbortController();
     API.get('/frames', { signal: controller.signal })
       .then(({ data }) => {
@@ -553,7 +532,7 @@ export default function App() {
       })
       .catch(() => { if (!controller.signal.aborted) setFrameCatalogError(true); });
     return () => controller.abort();
-  }, [isFramesPage, isCustomSizePage, activeProductSlug]);
+  }, [isFramesPage, isCustomSizePage, activeProductSlug, isAdminPage]);
 
   useEffect(() => {
     API.get('/stickers')
@@ -598,7 +577,7 @@ export default function App() {
   }
 
   function returnToStore() {
-    if (!activeProductSlug && !activeCategorySlug && !isAdminPage && !isAboutPage && !isCustomSizePage && !isFramesPage) return;
+    if (!activeProductSlug && !activeCategorySlug && !isAdminPage && !isAboutPage && !isCustomSizePage && !isFramesPage && !isReportPage) return;
     window.history.pushState(null, '', '/#/');
     setIsAdminPage(false);
     setIsAboutPage(false);
@@ -749,10 +728,10 @@ export default function App() {
     if (cart.length) openCheckout(cart, true);
   };
 
-  const submitCheckout = async (event) => {
+  const submitCheckout = async (event, couponCode) => {
     event.preventDefault();
     if (placingOrder.current || !checkout?.items.length) return;
-    if (['name', 'phone', 'address', 'city'].some(field => !delivery[field].trim())) {
+    if (['name', 'phone', 'email', 'address', 'city'].some(field => !delivery[field].trim())) {
       setCheckoutError(lang === 'bn' ? 'ডেলিভারির সব তথ্য দিন।' : 'Complete all delivery fields.');
       return;
     }
@@ -776,13 +755,13 @@ export default function App() {
           image = new URL(data.url.replaceAll('\\', '/'), new URL(API.defaults.baseURL, window.location.origin).origin).href;
         }
         return {
-          title: item.name, image, price: Number(item.price), quantity: Math.max(1, Number(item.qty) || 1),
+          sticker: item._id, title: item.name, image, price: Number(item.price), quantity: Math.max(1, Number(item.qty) || 1),
           size: item.size, finish: item.finish, isCustom: item.category === 'Custom Photo', configuration: item.configuration,
         };
       }));
       const { data } = await API.post('/orders', {
         customerInfo: { ...Object.fromEntries(Object.entries(delivery).map(([key, value]) => [key, value.trim()])) },
-        paymentInfo,
+        paymentInfo, couponCode,
         orderType: items.some(item => item.isCustom) ? 'Custom' : 'Retail',
         items,
       });
@@ -792,8 +771,13 @@ export default function App() {
         const checkedOut = new Set(checkout.items.map(item => item.cartId));
         setCart(previous => previous.filter(item => !checkedOut.has(item.cartId)));
       }
-      const { _id, items: orderedItems, orderStatus, subtotal, deliveryCharge, totalAmount, paymentInfo: savedPayment } = data.order;
-      setReceipt({ _id, items: orderedItems, orderStatus, subtotal, deliveryCharge, totalAmount, paymentInfo: { method: savedPayment?.method, isDemo: savedPayment?.isDemo } });
+      const { _id, items: orderedItems, orderStatus, subtotal, discount, couponCode: savedCoupon, deliveryCharge, totalAmount, customerInfo, paymentInfo: savedPayment } = data.order;
+      const { name, phone, email, address, city } = customerInfo ?? {};
+      setReceipt({
+        _id, items: orderedItems, orderStatus, subtotal, discount, couponCode: savedCoupon, deliveryCharge, totalAmount,
+        customer: customerInfo ? { name, phone, email, address, city } : undefined,
+        paymentInfo: { method: savedPayment?.method, isDemo: savedPayment?.isDemo },
+      });
       setCheckout(null);
       setDelivery({ name: '', phone: '', email: '', address: '', city: '' });
       window.location.replace('#/order-confirmation');
@@ -866,6 +850,7 @@ export default function App() {
   };
 
   const logout = () => {
+    setReceipt(null);
     localStorage.removeItem('chitrokona_token');
     localStorage.removeItem('chitrokona_user');
     setUser(null);
@@ -1003,11 +988,10 @@ export default function App() {
     return pages;
   };
 
-  const isStorePage = !isAboutPage && !isAdminPage && !activeCategorySlug && !activeProductSlug && !isCustomSizePage && !isFramesPage;
   const totalCartCount = cart.reduce((sum, it) => sum + it.qty, 0);
   if (commercePages.has(commercePage)) {
     return <CommercePages
-      page={commercePage} lang={lang} cart={cart} checkout={checkout} delivery={delivery}
+      key={commercePage} page={commercePage} lang={lang} brandSub={t.brandSub} cart={cart} checkout={checkout} delivery={delivery}
       receipt={receipt} pending={checkoutPending} error={checkoutError} setQuantity={changeCartQuantity}
       removeItem={removeCartItem} beginCheckout={checkoutCart}
       changeDelivery={(field, value) => setDelivery(previous => ({ ...previous, [field]: value }))}
@@ -1020,33 +1004,27 @@ export default function App() {
     <div className="min-h-screen bg-white text-slate-900 flex flex-col">
       {showCartPreview && <CartPreview items={cart} count={totalCartCount} lang={lang} close={() => setShowCartPreview(false)} />}
       <header className="sticky top-0 z-30 bg-[#0b192c] text-white border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 py-2 sm:px-6 lg:px-8 flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="mx-auto flex min-h-14 max-w-[90rem] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 sm:px-6 xl:flex-nowrap">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 xl:flex-nowrap">
             <button onClick={resetHome} className="cursor-pointer shrink-0">
-              <ChitroKonaLogo subText={t.brandSub} />
+              <StoreLogo subText={t.brandSub} />
             </button>
 
-            <nav className="relative flex flex-wrap items-center gap-x-1 gap-y-1 text-xs font-medium text-slate-200 sm:gap-x-2">
-              <button
-                type="button"
-                onClick={resetHome}
-                aria-current={isStorePage ? 'page' : undefined}
-                className={headerNavItem}
-              >
-                {t.prints}
-              </button>
+            <nav className="relative flex flex-wrap items-center gap-1 text-xs font-medium text-slate-200 xl:flex-nowrap xl:whitespace-nowrap">
+              <a href="/category/anime" onClick={event => {
+                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                openCategory('Anime');
+              }} aria-current={activeCategory === 'Anime' ? 'page' : undefined} className={headerNavItem}>
+                {lang === 'bn' ? 'হট সেল' : 'Hot Sale'}
+              </a>
               <a href="/custom-size" onClick={openCustomSize}
                 aria-current={isCustomSizePage ? 'page' : undefined} className={headerNavItem}>
                 {t.customSize}
               </a>
-              <button
-                type="button"
-                onClick={() => openCategory('Country Stickers')}
-                aria-current={activeCategory === 'Country Stickers' ? 'page' : undefined}
-                className={headerNavItem}
-              >
-                {t.stickers}
-              </button>
+              <a href="/report-issue" aria-current={isReportPage ? 'page' : undefined} className={headerNavItem}>
+                {lang === 'bn' ? 'সমস্যা জানান' : 'Report Issue'}
+              </a>
               <a href="/frame" onClick={openFrames} aria-current={isFramesPage ? 'page' : undefined} className={headerNavItem}>
                 {lang === 'bn' ? 'ফ্রেম' : 'Frames'}
               </a>
@@ -1057,14 +1035,14 @@ export default function App() {
               <select aria-label={lang === 'bn' ? 'স্টিকার ক্যাটাগরি' : 'Sticker category'}
                 value={activeCategory || ''}
                 onChange={event => openCategory(event.target.value)}
-                className="min-h-9 max-w-40 cursor-pointer rounded-md border border-white/20 bg-[#0b192c] px-2 text-xs font-semibold text-slate-100 hover:border-emerald-300 focus-visible:outline-2 focus-visible:outline-emerald-200">
+                className="min-h-9 w-28 cursor-pointer truncate rounded-md border border-white/20 bg-[#0b192c] px-2 text-xs font-semibold text-slate-100 hover:border-emerald-300 focus-visible:outline-2 focus-visible:outline-emerald-200">
                 <option value="" disabled>{lang === 'bn' ? 'ক্যাটাগরি' : 'Categories'}</option>
                 {categories.map(category => <option key={category} value={category}>{category}</option>)}
               </select>
             </nav>
           </div>
 
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap xl:whitespace-nowrap">
             <button
               type="button"
               onClick={() => setLang((prev) => (prev === 'en' ? 'bn' : 'en'))}
@@ -1108,7 +1086,8 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowDash(true)}
-                  className="px-3 py-1.5 rounded-md text-xs font-extrabold bg-[#12a150] hover:bg-emerald-600 text-white transition cursor-pointer"
+                  title={user.name}
+                  className="max-w-32 truncate px-3 py-1.5 rounded-md text-xs font-extrabold bg-[#12a150] hover:bg-emerald-600 text-white transition cursor-pointer"
                 >
                   {user.name}
                 </button>
@@ -1143,7 +1122,9 @@ export default function App() {
         </div>
       </header>
 
-      {isFramesPage ? (
+      {isReportPage ? (
+        <ReportForm lang={lang} user={user} onLogin={() => openAuthFor('login')} />
+      ) : isFramesPage ? (
         <FramesPage catalog={frameCatalog} catalogError={frameCatalogError} lang={lang} labels={t}
           sizes={PHOTO_SIZES} getSizePrice={getSizePrice} addToCart={addToCart} orderNow={placeOrderNow} />
       ) : isAboutPage ? (
@@ -1154,7 +1135,7 @@ export default function App() {
         }} />
       ) : isAdminPage ? (
         <AdminDashboard
-          isAdmin={isAdmin} lang={lang} onLogin={() => openAuthFor('admin')}
+          isAdmin={isAdmin} lang={lang} frames={frameCatalog?.frames} onLogin={() => openAuthFor('admin')}
           onBack={event => {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
@@ -1477,14 +1458,14 @@ export default function App() {
 
       <footer className="mt-14 bg-[#0b192c] text-slate-300 text-xs border-t border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-wrap items-center justify-between gap-4">
-          <ChitroKonaLogo subText={t.brandSub} />
+          <StoreLogo subText={t.brandSub} />
           <div className="flex flex-wrap items-center gap-4 text-[11px]">
             <button onClick={() => window.location.hash = '/cart'} className="hover:text-white cursor-pointer">{t.cart} ({totalCartCount})</button>
             <button onClick={() => setShowSet(true)} className="hover:text-white cursor-pointer">{t.settings}</button>
             <button onClick={() => setShowGPT(true)} className="hover:text-white cursor-pointer">{t.gpt}</button>
-            <button type="button" onClick={() => setShowReport(true)} className="hover:text-white cursor-pointer">
+            <a href="/report-issue" className="hover:text-white">
               {lang === 'bn' ? 'সমস্যা জানান' : 'Report an issue'}
-            </button>
+            </a>
             {user && <button onClick={() => setShowDash(true)} className="hover:text-white cursor-pointer">{t.dashboard}</button>}
           </div>
         </div>
@@ -1701,13 +1682,6 @@ export default function App() {
             </div>
           </div>
         </div>
-      )}
-
-      {showReport && (
-        <ReportForm lang={lang} user={user} onClose={() => setShowReport(false)} onLogin={() => {
-          setShowReport(false);
-          openAuthFor('login');
-        }} />
       )}
 
       {showPasswordReset && (

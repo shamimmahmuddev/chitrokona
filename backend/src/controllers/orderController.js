@@ -1,6 +1,39 @@
+import { query } from '../config/db.js';
 import Order from '../models/Order.js';
+import { normalizeCoupon, quoteCoupon } from '../models/Coupon.js';
 import { priceConfiguredItems } from '../config/frameCatalog.js';
 import { findDeliveryDistrict } from '../config/deliveryDistricts.js';
+
+const legacySizes = new Map([['3x3',75], ['4x4',95], ['3.5x2.5',85], ['original',75]]);
+const totalItems = items => Math.round(items.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100) / 100;
+
+async function checkoutPricing(input) {
+  if (!Array.isArray(input) || !input.length || input.length > 100 ||
+      input.some(item => !item || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 999)) {
+    throw new Error('Choose valid items and quantities.');
+  }
+  const catalog = new Map((await query(
+    "SELECT RTRIM(id) AS id, title, JSON_VALUE(details, '$.price') AS price FROM dbo.Stickers"
+  )).map(row => [row.id, row]));
+  const items = await priceConfiguredItems(input.map(item => {
+    const selection = item.configuration;
+    if (selection?.mode === 'frame-only') return item;
+    const product = item.isCustom ? undefined : catalog.get(item.sticker) ?? [...catalog.values()].find(row => row.title === item.title);
+    if (!product && !item.isCustom) throw new Error('A product is no longer available.');
+    const price = legacySizes.get(selection?.sizeId) ?? (product ? Number(product.price) : 75);
+    return { ...item, price, ...(product ? { title: product.title, sticker: product.id, isCustom: false } : {}) };
+  }));
+  return { items, subtotal: totalItems(items) };
+}
+
+export async function previewCoupon(req, res) {
+  try {
+    const { subtotal } = await checkoutPricing(req.body.items);
+    res.json(await quoteCoupon(normalizeCoupon(req.body.code), subtotal));
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+}
 
 const demoReferences = new Map([
   ['bKash', 'DEMO-BKASH-01'],
@@ -14,8 +47,16 @@ export const createOrder = async (req, res) => {
     let items = typeof req.body.items === 'string' ? JSON.parse(req.body.items) : req.body.items;
     let paymentInfo = typeof req.body.paymentInfo === 'string' ? JSON.parse(req.body.paymentInfo) : req.body.paymentInfo || { method: 'COD' };
 
-    if (!customerInfo?.name || !customerInfo?.phone || !customerInfo?.address) {
+    if (!['name', 'phone', 'email', 'address'].every(field =>
+      typeof customerInfo?.[field] === 'string' && customerInfo[field].trim()
+    )) {
       return res.status(400).json({ success: false, message: 'Please provide complete delivery information' });
+    }
+    if (!/^01[0-9]{9}$/.test(customerInfo.phone.trim())) {
+      return res.status(400).json({ success: false, message: 'Enter an 11-digit Bangladesh mobile number starting with 01.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerInfo.email.trim())) {
+      return res.status(400).json({ success: false, message: 'Enter a valid email address.' });
     }
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: 'No items in order' });
@@ -26,6 +67,7 @@ export const createOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Select a valid delivery district in Bangladesh.' });
     }
 
+    paymentInfo.paymentStatus = 'Unpaid';
     if (paymentInfo.isDemo === true) {
       const reference = demoReferences.get(paymentInfo.method);
       if (process.env.NODE_ENV === 'production' || !reference || paymentInfo.transactionId !== reference) {
@@ -43,17 +85,16 @@ export const createOrder = async (req, res) => {
       paymentInfo.paymentStatus = 'Pending Verification';
     }
 
-    const configured = items.some(item => item.configuration);
+
     try {
-      items = await priceConfiguredItems(items);
+      ({ items } = await checkoutPricing(items));
     } catch (error) {
       return res.status(400).json({ success: false, message: error.message });
     }
-    const itemsSubtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
-    const subtotal = configured ? itemsSubtotal : Number(req.body.subtotal) || itemsSubtotal;
-    const discount = configured ? 0 : Number(req.body.discount || 0);
+    const subtotal = totalItems(items);
     const { deliveryCharge } = district;
-    const totalAmount = subtotal - discount + deliveryCharge;
+    const couponCode = normalizeCoupon(req.body.couponCode);
+    if (req.body.couponCode && !couponCode) return res.status(400).json({ message: 'Enter a valid coupon code.' });
 
     const order = await Order.create({
       user: req.user ? req.user._id : undefined,
@@ -62,14 +103,13 @@ export const createOrder = async (req, res) => {
       items,
       paymentInfo,
       subtotal,
-      discount,
       deliveryCharge,
-      totalAmount,
+      couponCode,
     });
 
     res.status(201).json({ success: true, order });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.status ?? 500).json({ success: false, message: error.message });
   }
 };
 

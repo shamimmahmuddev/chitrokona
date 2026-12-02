@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { query } from '../config/db.js';
 
-const publicFields = 'id AS _id, name, email, phone, role, address';
+const publicFields = 'id AS _id, name, email, phone, role, address, isBlocked';
 const normalizeEmail = (email) => typeof email === 'string' ? email.trim().toLowerCase() : '';
 
 function parseUser(row) {
