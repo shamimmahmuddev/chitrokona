@@ -6,20 +6,14 @@ const signToken = (id) => jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: 
 
 export const register = async (req, res) => {
   try {
-    const { name, email, password, phone, address, role, adminSecret } = req.body;
+    const { name, email, password, phone, address } = req.body;
+    if (typeof password !== 'string' || password.length < 6 || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+      return res.status(400).json({ success: false, message: 'Use at least 6 characters, one uppercase letter (A–Z), and one number (0–9).' });
+    }
     const exists = await User.findOne({ email });
     if (exists) return res.status(400).json({ success: false, message: 'Email already registered' });
 
-    let assignedRole = 'user';
-    if (role === 'admin') {
-      const validSecret = process.env.ADMIN_SECRET;
-      if (!validSecret || adminSecret !== validSecret) {
-        return res.status(403).json({ success: false, message: 'Invalid Admin Secret Code!' });
-      }
-      assignedRole = 'admin';
-    }
-
-    const user = await User.create({ name, email, password, phone, address, role: assignedRole });
+    const user = await User.create({ name, email, password, phone, address, role: 'user' });
     const token = signToken(user._id);
     res.status(201).json({
       success: true,

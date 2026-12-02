@@ -27,7 +27,7 @@ export default {
     name = typeof name === 'string' ? name.trim() : '';
     email = normalizeEmail(email);
     phone = typeof phone === 'string' ? phone.trim() : '';
-    if (!name || !email || email.length > 320 || !phone || typeof password !== 'string' || password.length < 6) {
+    if (!name || !email || email.length > 320 || (!phone && role !== 'admin') || typeof password !== 'string' || password.length < 6) {
       throw new Error('Name, email, phone and a password of at least 6 characters are required');
     }
 

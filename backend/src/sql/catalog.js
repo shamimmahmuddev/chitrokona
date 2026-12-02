@@ -1,3 +1,30 @@
+const ANIME_STICKERS = [
+  ["Sakura Daydream Fox", "A pink fox curled among cherry blossoms.", 85],
+  ["Ramen Nap Cat", "A sleepy cat tucked into a red bowl of ramen noodles.", 80],
+  ["Crescent Moon Witch", "A violet-haired witch holds a glowing crescent under a starry hat.", 95],
+  ["Crimson Koi Wave", "An orange koi arcs over a foaming blue wave.", 90],
+  ["Rainy Day Frog", "A cheerful green frog shelters beneath a leaf umbrella.", 80],
+  ["Strawberry Spell Wand", "A strawberry magic wand wrapped in a pink bow and little wings.", 85],
+  ["Boba Boo", "A mint-green ghost sips bubble tea in a tiny witch hat.", 80],
+  ["Neon Arcade Bot", "A cat-eared robot plays a retro arcade console under neon lights.", 95],
+  ["Cloud Nap Dragon", "A sleepy indigo dragon curls up in a swirl of purple clouds.", 90],
+  ["Onigiri Samurai", "A determined rice-ball samurai holds a wooden practice sword.", 80],
+  ["Midnight Mail Bat", "A lavender courier bat carries a wax-sealed envelope.", 85],
+  ["Sunflower School Days", "A smiling schoolgirl tips her yellow hat among sunflowers.", 80],
+  ["Orbit Bunny", "A rabbit astronaut floats beside a ringed planet.", 95],
+  ["Bamboo Flute Red Panda", "A red panda plays a bamboo flute beneath leafy stems.", 90],
+  ["Manga Focus", "A monochrome manga eye framed by dramatic ink speed lines.", 80],
+].map(([name, description, price], index) => ({
+  _id: `anime-studio-${String(index + 1).padStart(2, '0')}`,
+  name,
+  description,
+  category: 'Anime',
+  price,
+  size: '3x3 inch',
+  finish: 'Waterproof Matte',
+  image: `/catalog/anime/${String(index + 1).padStart(2, '0')}.jpg`,
+}));
+
 const UNIVERSITY_IMAGES = [
   'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=500&q=80',
   'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?w=500&q=80',
@@ -135,6 +162,7 @@ const INITIAL_PHOTOS = [
   ...COUNTRY_TRENDY_STICKERS,
   ...NATURAL_STICKERS_200,
   ...ISLAMIC_STICKERS_20,
+  ...ANIME_STICKERS,
   {
     _id: 'extra-1',
     name: 'Cyber Katana Die-Cut',

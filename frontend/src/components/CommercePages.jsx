@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import API from '../api';
+import { configurationDetails } from './FrameConfigurator';
 import PaymentOptions, { paymentLabels } from './PaymentOptions';
 
 const copy = {
@@ -59,10 +60,12 @@ export function CartPreview({ items, count, lang, close }) {
       <ul className="max-h-[min(12rem,35dvh)] divide-y divide-slate-100 overflow-y-auto overscroll-contain py-1" aria-label={t.items}>
         {[...items].reverse().map(item => (
           <li key={item.cartId} className="flex items-start gap-2 px-1 py-2">
-            <img src={item.image} alt="" className="h-9 w-9 shrink-0 rounded-md bg-slate-100 object-cover" />
+            {item.configuration?.mode === 'frame-only' && item.image === '/favicon.svg'
+              ? <span aria-hidden="true" className="h-9 w-9 shrink-0 rounded border-4 border-slate-700 bg-slate-100" />
+              : <img src={item.image} alt="" className="h-9 w-9 shrink-0 rounded-md bg-slate-100 object-cover" />}
             <div className="min-w-0 flex-1">
               <p className="break-words text-xs font-bold leading-tight">{item.name}</p>
-              <p className="mt-0.5 text-[11px] leading-tight text-slate-600">{item.size} · {item.finish} · {t.quantity} {item.qty}</p>
+              <p className="mt-0.5 text-[11px] leading-tight text-slate-600">{item.size} · {configurationDetails(item)} · {t.quantity} {item.qty}</p>
             </div>
             <span className="shrink-0 text-xs font-bold">{money(item.price * item.qty)}</span>
           </li>
@@ -82,10 +85,12 @@ function ProductList({ items, editable, setQuantity, removeItem, t }) {
     <ul className="divide-y divide-slate-200">
       {items.map((item, index) => (
         <li key={item.cartId || item._id || index} className="flex items-start gap-3 py-4">
-          <img src={item.image} alt="" className="h-16 w-16 shrink-0 rounded-lg bg-slate-100 object-cover" />
+          {item.configuration?.mode === 'frame-only' && item.image === '/favicon.svg'
+            ? <span aria-hidden="true" className="h-16 w-16 shrink-0 rounded-lg border-8 border-slate-700 bg-slate-100" />
+            : <img src={item.image} alt="" className="h-16 w-16 shrink-0 rounded-lg bg-slate-100 object-cover" />}
           <div className="min-w-0 flex-1">
             <p className="break-words font-bold">{item.name || item.title}</p>
-            <p className="mt-1 text-sm text-slate-600">{item.size} · {item.finish}</p>
+            <p className="mt-1 text-sm text-slate-600">{item.size} · {configurationDetails(item)}</p>
             {editable ? (
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <label className="text-xs text-slate-700">{t.quantity}

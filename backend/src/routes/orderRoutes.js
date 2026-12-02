@@ -6,6 +6,7 @@ import {
   getMyOrders,
   getAllOrders,
   updateOrderStatus,
+  confirmOrder,
 } from '../controllers/orderController.js';
 import { protect, admin } from '../middleware/authMiddleware.js';
 import upload from '../middleware/uploadMiddleware.js';
@@ -18,6 +19,7 @@ const optionalAuth = (req, res, next) => req.headers.authorization ? protect(req
 
 router.route('/').post(optionalAuth, upload.single('screenshot'), createOrder).get(protect, admin, getAllOrders);
 router.get('/my-orders', protect, getMyOrders);
+router.put('/:id/confirmation', protect, admin, confirmOrder);
 router.put('/:id/status', protect, admin, updateOrderStatus);
 
 export default router;

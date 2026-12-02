@@ -3,8 +3,12 @@ import API from './api';
 import CommercePages, { CartPreview } from './components/CommercePages';
 import PasswordReset from './components/PasswordReset';
 import ProductPage from './components/ProductPage';
+import FramesPage from './components/FramesPage';
+import FrameConfigurator from './components/FrameConfigurator';
+import AdminDashboard from './components/AdminDashboard';
+import AboutPage from './components/AboutPage';
+import ReportForm from './components/ReportForm';
 import heroImg from './assets/hero.png';
-import ownerBikeImg from './assets/owner-bike.jpg';
 import { ChatGPTStudioModal, SettingsModal, UserDashboardModal } from './components/ProStudioModals';
 
 const PHOTO_SIZES = [
@@ -26,7 +30,6 @@ const I18N = {
     customSize: 'কাস্টম সাইজ',
     stickers: 'স্টিকারস',
     gpt: 'চিত্রকোনা GPT',
-    more: 'আরও ▾',
     cart: 'কার্ট',
     settings: 'সেটিংস',
     dashboard: 'ড্যাশবোর্ড',
@@ -73,7 +76,7 @@ const I18N = {
     emailLabel: 'ইমেইল',
     passwordLabel: 'পাসওয়ার্ড',
     passwordPlaceholder: 'পাসওয়ার্ড লিখুন',
-    adminLoginSuccess: 'অ্যাডমিন হিসেবে লগইন সম্পন্ন হয়েছে। এখন ছবির আইকনে ক্লিক করে সব ছবি বদলাতে পারবেন।',
+    adminLoginSuccess: 'অ্যাডমিন হিসেবে লগইন সম্পন্ন হয়েছে।',
     userLoginSuccess: 'সফলভাবে লগইন হয়েছে।',
     signupSuccess: 'অ্যাকাউন্ট তৈরি ও লগইন সম্পন্ন হয়েছে।',
     adminLoginBtn: 'অ্যাডমিন লগ ইন',
@@ -107,7 +110,6 @@ const I18N = {
     customSize: 'Custom Size',
     stickers: 'Stickers',
     gpt: 'ChitroKona GPT',
-    more: 'More ▾',
     cart: 'Cart',
     settings: 'Settings',
     dashboard: 'Dashboard',
@@ -154,7 +156,7 @@ const I18N = {
     emailLabel: 'Email',
     passwordLabel: 'Password',
     passwordPlaceholder: 'Enter password',
-    adminLoginSuccess: 'Logged in as Admin. Click photo icons to replace any image.',
+    adminLoginSuccess: 'Logged in as admin.',
     userLoginSuccess: 'Logged in successfully.',
     signupSuccess: 'Account created and logged in.',
     adminLoginBtn: 'Admin Login',
@@ -272,11 +274,28 @@ function toDisplayOrder(order) {
   };
 }
 
+const headerNavItem = 'relative inline-flex min-h-9 cursor-pointer items-center rounded-md px-2.5 py-2 font-semibold motion-safe:transition-colors hover:bg-white/10 hover:text-emerald-200 focus-visible:outline-2 focus-visible:outline-emerald-300 aria-current:text-emerald-200 after:pointer-events-none after:absolute after:inset-x-2.5 after:bottom-0.5 after:h-0.5 after:origin-center after:scale-x-0 after:rounded-full after:bg-emerald-300 motion-safe:after:transition-transform hover:after:scale-x-100 focus-visible:after:scale-x-100 aria-current:after:scale-x-100';
+
 const commercePages = new Set(['cart', 'checkout', 'order-confirmation']);
 const readCommercePage = () => {
   const page = window.location.hash.slice(2);
   return page === 'order-info' ? 'checkout' : page;
 };
+
+const readFramesPage = () => /^\/frame\/?$/.test(window.location.pathname);
+const readCustomSizePage = () => /^\/custom-size\/?$/.test(window.location.pathname);
+const readAboutPage = () => /^\/about\/?$/.test(window.location.pathname);
+const readAdminPage = () => /^\/admin\/?$/.test(window.location.pathname);
+
+function readCategorySlug() {
+  const encoded = /^\/category\/([^/]+)\/?$/.exec(window.location.pathname)?.[1];
+  if (!encoded) return null;
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return encoded;
+  }
+}
 
 function readProductSlug() {
   const match = /^\/product\/([^/]+)\/?$/.exec(window.location.pathname);
@@ -286,6 +305,39 @@ function readProductSlug() {
   } catch {
     return match[1];
   }
+}
+
+function searchWords(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+}
+
+function searchProducts(products, query) {
+  const terms = searchWords(query);
+  if (!terms.length) return products;
+  const phrase = terms.join(' ');
+
+  return products.flatMap(product => {
+    const fields = [
+      [searchWords(product.name), 12],
+      [searchWords(product.category), 8],
+      [searchWords(product.description), 4],
+      [searchWords([product.finish, product.size].join(' ')), 4],
+    ];
+    let score = 0;
+    for (const term of new Set(terms)) {
+      const match = Math.max(...fields.map(([words, weight]) => {
+        if (words.includes(term)) return weight;
+        return term.length >= 3 && words.some(word =>
+          word.startsWith(term) || term === word + 's'
+        ) ? weight / 2 : 0;
+      }));
+      if (!match) return [];
+      score += match;
+    }
+    if (fields[0][0].join(' ') === phrase) score += 100;
+    else if (fields[0][0].join(' ').includes(phrase)) score += 20;
+    return [{ product, score }];
+  }).sort((a, b) => b.score - a.score).map(({ product }) => product);
 }
 
 function productSlug(name) {
@@ -303,6 +355,7 @@ function readSession(key, fallback) {
 function mergeCartItem(cart, item) {
   const existing = cart.find(line => {
     if (line.size !== item.size || line.finish !== item.finish) return false;
+    if (JSON.stringify(line.configuration) !== JSON.stringify(item.configuration)) return false;
     if (line.productId && item.productId) return line.productId === item.productId;
     return line.name === item.name && line.category === item.category && line.image === item.image;
   });
@@ -319,6 +372,9 @@ function mergeCartItem(cart, item) {
 export default function App() {
   const [lang, setLang] = useState(detectInitialLang);
   const t = I18N[lang] || I18N.en;
+  const signupPasswordHint = lang === 'bn'
+    ? 'কমপক্ষে ৬ অক্ষর, একটি বড় হাতের ইংরেজি অক্ষর (A–Z) ও একটি সংখ্যা (0–9) দিন।'
+    : 'Use at least 6 characters, one uppercase letter (A–Z), and one number (0–9).';
 
   const [photoOverrides, setPhotoOverrides] = useState(() => {
     try {
@@ -331,11 +387,16 @@ export default function App() {
   const [basePhotos, setBasePhotos] = useState([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState(false);
-  const [viewMode, setViewMode] = useState('store');
-  const [cat, setCat] = useState('All');
+  const [isFramesPage, setIsFramesPage] = useState(readFramesPage);
+  const [frameCatalog, setFrameCatalog] = useState(null);
+  const [frameCatalogError, setFrameCatalogError] = useState(false);
+  const [isCustomSizePage, setIsCustomSizePage] = useState(readCustomSizePage);
+  const [activeCategorySlug, setActiveCategorySlug] = useState(readCategorySlug);
   const [q, setQ] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [cart, setCart] = useState(() => readSession('chitrokona_cart', []).reduce(mergeCartItem, []));
+  const [isAboutPage, setIsAboutPage] = useState(readAboutPage);
+  const [isAdminPage, setIsAdminPage] = useState(readAdminPage);
   const [activeProductSlug, setActiveProductSlug] = useState(readProductSlug);
   const [commercePage, setCommercePage] = useState(readCommercePage);
   const [showCartPreview, setShowCartPreview] = useState(false);
@@ -354,13 +415,12 @@ export default function App() {
   const [checkoutPending, setCheckoutPending] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const placingOrder = useRef(false);
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
 
 
   const [customTitle, setCustomTitle] = useState('');
-  const [customSize, setCustomSize] = useState(PHOTO_SIZES[0].label);
-  const [customQty, setCustomQty] = useState(1);
   const [customImage, setCustomImage] = useState('');
+  const [customFileName, setCustomFileName] = useState('');
+  const customFileInput = useRef(null);
   const [bulkText, setBulkText] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -373,6 +433,8 @@ export default function App() {
     try { return localStorage.getItem('chitrokona_token') ? JSON.parse(localStorage.getItem('chitrokona_user')) : null; } catch { return null; }
   });
   const isAdmin = user?.role === 'admin';
+  const [showOrdersModal, setShowOrdersModal] = useState(false);
+  const [showReport, setShowReport] = useState(false);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -391,7 +453,7 @@ export default function App() {
         }
       });
     return () => controller.abort();
-  }, [user?.id, lang]);
+  }, [user?.id, lang, showOrdersModal]);
 
   const [showPasswordReset, setShowPasswordReset] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(() => new URLSearchParams(window.location.search).has('login'));
@@ -399,11 +461,11 @@ export default function App() {
   const [authEmail, setAuthEmail] = useState('');
   const [authName, setAuthName] = useState('');
   const [authPhone, setAuthPhone] = useState('');
-  const [authAdminSecret, setAuthAdminSecret] = useState('');
   const [authPending, setAuthPending] = useState(false);
   const [authPassword, setAuthPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [showCustomerLogin, setShowCustomerLogin] = useState(false);
 
   const [editingPhotoId, setEditingPhotoId] = useState(null);
   const [editPhotoUrl, setEditPhotoUrl] = useState('');
@@ -412,8 +474,6 @@ export default function App() {
   const [showGPT, setShowGPT] = useState(false);
   const [showSet, setShowSet] = useState(false);
   const [showDash, setShowDash] = useState(false);
-  const [showFounderModal, setShowFounderModal] = useState(false);
-  const [showOrdersModal, setShowOrdersModal] = useState(false);
 
   useEffect(() => {
     localStorage.setItem('chitrokona_lang', lang);
@@ -428,10 +488,15 @@ export default function App() {
 
   useEffect(() => {
     const syncRoute = () => {
-      if (readProductSlug() && window.location.hash.startsWith('#/')) {
+      if ((readProductSlug() || readCategorySlug() || readAdminPage() || readAboutPage() || readCustomSizePage() || readFramesPage()) && window.location.hash.startsWith('#/')) {
         window.history.replaceState(null, '', '/' + window.location.hash);
       }
       setActiveProductSlug(readProductSlug());
+      setActiveCategorySlug(readCategorySlug());
+      setIsAdminPage(readAdminPage());
+      setIsAboutPage(readAboutPage());
+      setIsCustomSizePage(readCustomSizePage());
+      setIsFramesPage(readFramesPage());
       setCommercePage(readCommercePage());
       setShowCartPreview(false);
       window.scrollTo(0, 0);
@@ -455,7 +520,7 @@ export default function App() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [cat, q, viewMode]);
+  }, [activeCategorySlug, q, isCustomSizePage]);
 
   useEffect(() => {
     const syncLangFromStorage = () => {
@@ -475,6 +540,20 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('chitrokona_admin_photo_overrides', JSON.stringify(photoOverrides));
   }, [photoOverrides]);
+
+  useEffect(() => {
+    if (!isFramesPage && !isCustomSizePage && !activeProductSlug) return;
+    const controller = new AbortController();
+    API.get('/frames', { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) {
+          setFrameCatalog(data);
+          setFrameCatalogError(false);
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setFrameCatalogError(true); });
+    return () => controller.abort();
+  }, [isFramesPage, isCustomSizePage, activeProductSlug]);
 
   useEffect(() => {
     API.get('/stickers')
@@ -511,14 +590,22 @@ export default function App() {
     event.preventDefault();
     window.history.pushState(null, '', '/product/' + encodeURIComponent(slug));
     setActiveProductSlug(slug);
+    setIsCustomSizePage(false);
+    setIsFramesPage(false);
+    setActiveCategorySlug(null);
     setShowCartPreview(false);
     window.scrollTo(0, 0);
   }
 
-  function leaveProduct() {
-    if (!activeProductSlug) return;
+  function returnToStore() {
+    if (!activeProductSlug && !activeCategorySlug && !isAdminPage && !isAboutPage && !isCustomSizePage && !isFramesPage) return;
     window.history.pushState(null, '', '/#/');
+    setIsAdminPage(false);
+    setIsAboutPage(false);
+    setIsCustomSizePage(false);
+    setIsFramesPage(false);
     setActiveProductSlug(null);
+    setActiveCategorySlug(null);
     setShowCartPreview(false);
     window.scrollTo(0, 0);
   }
@@ -527,13 +614,86 @@ export default function App() {
       ? photoOverrides['hero_banner']
       : heroImg;
 
-  const resetHome = () => {
-    leaveProduct();
-    setViewMode('store');
-    setCat('All');
+  function openCategory(category) {
+    if (!category) return;
+    const slug = productSlug(category);
+    if (slug !== activeCategorySlug) window.history.pushState(null, '', '/category/' + encodeURIComponent(slug));
+    setActiveCategorySlug(slug);
+    setActiveProductSlug(null);
+    setIsAdminPage(false);
+    setIsAboutPage(false);
+    setIsCustomSizePage(false);
+    setIsFramesPage(false);
+    setShowCartPreview(false);
     setQ('');
     setCurrentPage(1);
-    setShowMoreMenu(false);
+    window.scrollTo(0, 0);
+  }
+
+  function openCustomSize(event) {
+    if (event?.currentTarget.tagName === 'A') {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+    }
+    if (isCustomSizePage) return;
+    window.history.pushState(null, '', '/custom-size');
+    setIsCustomSizePage(true);
+    setIsFramesPage(false);
+    setIsAboutPage(false);
+    setIsAdminPage(false);
+    setActiveProductSlug(null);
+    setActiveCategorySlug(null);
+    setShowCartPreview(false);
+    window.scrollTo(0, 0);
+  }
+
+  function openFrames(event) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (isFramesPage) return;
+    window.history.pushState(null, '', '/frame');
+    setIsFramesPage(true);
+    setIsAboutPage(false);
+    setIsAdminPage(false);
+    setIsCustomSizePage(false);
+    setActiveProductSlug(null);
+    setActiveCategorySlug(null);
+    setShowCartPreview(false);
+    window.scrollTo(0, 0);
+  }
+
+  function openAbout(event) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (isAboutPage) return;
+    window.history.pushState(null, '', '/about');
+    setIsAboutPage(true);
+    setIsCustomSizePage(false);
+    setIsFramesPage(false);
+    setIsAdminPage(false);
+    setActiveProductSlug(null);
+    setActiveCategorySlug(null);
+    setShowCartPreview(false);
+    window.scrollTo(0, 0);
+  }
+
+  function goToAdmin() {
+    if (isAdminPage) return;
+    window.history.pushState(null, '', '/admin');
+    setIsAdminPage(true);
+    setIsAboutPage(false);
+    setIsCustomSizePage(false);
+    setIsFramesPage(false);
+    setActiveProductSlug(null);
+    setActiveCategorySlug(null);
+    setShowCartPreview(false);
+    window.scrollTo(0, 0);
+  }
+
+  const resetHome = () => {
+    returnToStore();
+    setQ('');
+    setCurrentPage(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -546,6 +706,7 @@ export default function App() {
     const entry = {
       cartId: crypto.randomUUID(),
       productId: item._id,
+      configuration: item.configuration,
       name: item.name,
       category: item.category || 'Custom Photo',
       size: item.size || PHOTO_SIZES[0].label,
@@ -616,7 +777,7 @@ export default function App() {
         }
         return {
           title: item.name, image, price: Number(item.price), quantity: Math.max(1, Number(item.qty) || 1),
-          size: item.size, finish: item.finish, isCustom: item.category === 'Custom Photo',
+          size: item.size, finish: item.finish, isCustom: item.category === 'Custom Photo', configuration: item.configuration,
         };
       }));
       const { data } = await API.post('/orders', {
@@ -683,6 +844,7 @@ export default function App() {
   const handleCustomFile = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setCustomFileName(file.name);
     const reader = new FileReader();
     reader.onload = () => {
       setCustomImage(reader.result);
@@ -693,37 +855,12 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
-  const createCustomPhotoItem = (e) => {
-    e.preventDefault();
-    if (!customImage) {
-      setNotice(t.selectCustomFirst);
-      return;
-    }
-    const title = customTitle.trim() || t.customUploadedDefault;
-    const created = {
-      _id: 'custom-' + Date.now(),
-      name: title,
-      category: 'Custom Photo',
-      price: getSizePrice(customSize, 75),
-      finish: 'Standard Print',
-      size: customSize,
-      image: customImage,
-      description: `Custom uploaded photo configured in ${customSize}.`
-    };
-    setBasePhotos((prev) => [created, ...prev]);
-    addToCart({ ...created, qty: customQty });
-    setCustomTitle('');
-    setCustomImage('');
-    setCustomQty(1);
-    setViewMode('store');
-  };
-
   const openAuthFor = (mode) => {
     setAuthMode(mode);
+    setShowCustomerLogin(false);
     setAuthError('');
     setAuthPassword('');
     setShowPassword(false);
-    setAuthAdminSecret('');
     setAuthEmail('');
     setShowAuthModal(true);
   };
@@ -739,30 +876,37 @@ export default function App() {
     e.preventDefault();
     if (authPending) return;
     setAuthPending(true);
+    setShowCustomerLogin(false);
     setAuthError('');
     try {
       const signup = authMode === 'signup';
+      if (signup && (authPassword.length < 6 || !/[A-Z]/.test(authPassword) || !/[0-9]/.test(authPassword))) {
+        setAuthError(signupPasswordHint);
+        return;
+      }
       const { data } = await API.post(signup ? '/auth/register' : '/auth/login', {
         email: authEmail.trim(),
         password: authPassword,
         ...(signup ? {
           name: authName.trim(),
           phone: authPhone.trim(),
-          ...(authAdminSecret ? { role: 'admin', adminSecret: authAdminSecret } : {}),
         } : {}),
       });
       if (authMode === 'admin' && data.user.role !== 'admin') {
-        setAuthError(lang === 'bn' ? 'অ্যাডমিন অ্যাকাউন্ট প্রয়োজন।' : 'An admin account is required.');
+        setShowCustomerLogin(true);
+        setAuthError(lang === 'bn'
+          ? 'পাসওয়ার্ড ঠিক আছে। এই অ্যাকাউন্ট দিয়ে সাধারণ লগইন করুন।'
+          : 'Your password is correct. Use the regular login for this account.');
         return;
       }
       setSqlOrders([]);
       localStorage.setItem('chitrokona_token', data.token);
       localStorage.setItem('chitrokona_user', JSON.stringify(data.user));
       setUser(data.user);
+      if (data.user.role === 'admin') goToAdmin();
       setAuthPassword('');
-      setAuthAdminSecret('');
       setShowAuthModal(false);
-      setNotice(signup ? t.signupSuccess : authMode === 'admin' ? t.adminLoginSuccess : t.userLoginSuccess);
+      setNotice(signup ? t.signupSuccess : data.user.role === 'admin' ? t.adminLoginSuccess : t.userLoginSuccess);
     } catch (error) {
       setAuthError(error.response?.data?.message || (lang === 'bn' ? 'সার্ভারে সংযোগ হয়নি।' : 'Could not reach the server.'));
     } finally {
@@ -822,15 +966,16 @@ export default function App() {
     setNotice(t.photoResetNotice);
   };
 
-  const categories = ['All', 'University', 'Sundarbans', 'Country Stickers', 'Natural Stickers', 'Custom Photo', 'Anime', 'Islamic', 'Aesthetic', 'Bike & Car', 'Programming', 'Funny'];
+  const categories = [...new Set([
+    'All', 'University', 'Sundarbans', 'Country Stickers', 'Natural Stickers', 'Custom Photo',
+    'Anime', 'Islamic', 'Aesthetic', 'Bike & Car', 'Programming', 'Funny',
+    ...photos.map(item => item.category).filter(Boolean),
+  ])];
+  const activeCategory = categories.find(category => productSlug(category) === activeCategorySlug);
 
-  const filteredPhotos = photos.filter(
-    (x) =>
-      (cat === 'All' || x.category === cat) &&
-      (!q.trim() ||
-        (x.name || '').toLowerCase().includes(q.toLowerCase()) ||
-        (x.category || '').toLowerCase().includes(q.toLowerCase()))
-  );
+  const filteredPhotos = activeCategorySlug
+    ? photos.filter(product => activeCategory === 'All' || product.category === activeCategory)
+    : searchProducts(photos, q);
 
   const totalPages = Math.max(1, Math.ceil(filteredPhotos.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -858,6 +1003,7 @@ export default function App() {
     return pages;
   };
 
+  const isStorePage = !isAboutPage && !isAdminPage && !activeCategorySlug && !activeProductSlug && !isCustomSizePage && !isFramesPage;
   const totalCartCount = cart.reduce((sum, it) => sum + it.qty, 0);
   if (commercePages.has(commercePage)) {
     return <CommercePages
@@ -875,72 +1021,46 @@ export default function App() {
       {showCartPreview && <CartPreview items={cart} count={totalCartCount} lang={lang} close={() => setShowCartPreview(false)} />}
       <header className="sticky top-0 z-30 bg-[#0b192c] text-white border-b border-white/10">
         <div className="max-w-7xl mx-auto px-4 py-2 sm:px-6 lg:px-8 flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex items-center gap-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
             <button onClick={resetHome} className="cursor-pointer shrink-0">
               <ChitroKonaLogo subText={t.brandSub} />
             </button>
 
-            <nav className="hidden md:flex items-center gap-5 text-xs font-medium text-slate-200 relative">
+            <nav className="relative flex flex-wrap items-center gap-x-1 gap-y-1 text-xs font-medium text-slate-200 sm:gap-x-2">
               <button
-                onClick={() => { leaveProduct(); setViewMode('store'); setCat('All'); }}
-                className="hover:text-white transition cursor-pointer"
+                type="button"
+                onClick={resetHome}
+                aria-current={isStorePage ? 'page' : undefined}
+                className={headerNavItem}
               >
                 {t.prints}
               </button>
-              <button
-                onClick={() => { leaveProduct(); setViewMode('custom'); }}
-                className="hover:text-white transition cursor-pointer"
-              >
+              <a href="/custom-size" onClick={openCustomSize}
+                aria-current={isCustomSizePage ? 'page' : undefined} className={headerNavItem}>
                 {t.customSize}
-              </button>
+              </a>
               <button
-                onClick={() => { leaveProduct(); setViewMode('store'); setCat('Country Stickers'); }}
-                className="hover:text-white transition cursor-pointer"
+                type="button"
+                onClick={() => openCategory('Country Stickers')}
+                aria-current={activeCategory === 'Country Stickers' ? 'page' : undefined}
+                className={headerNavItem}
               >
                 {t.stickers}
               </button>
-              <button
-                onClick={() => setShowGPT(true)}
-                className="hover:text-white transition cursor-pointer"
-              >
-                {t.gpt}
-              </button>
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowMoreMenu((prev) => !prev)}
-                  className="hover:text-white transition cursor-pointer"
-                >
-                  {t.more}
-                </button>
-                {showMoreMenu && (
-                  <div className="absolute left-0 mt-2 w-44 rounded-xl bg-white text-slate-900 shadow-xl border border-slate-200 py-1.5 z-40 text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => { window.location.hash = '/cart'; setShowMoreMenu(false); }}
-                      className="w-full text-left px-3.5 py-2 hover:bg-slate-100 cursor-pointer"
-                    >
-                      {t.cart} ({totalCartCount})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setShowSet(true); setShowMoreMenu(false); }}
-                      className="w-full text-left px-3.5 py-2 hover:bg-slate-100 cursor-pointer"
-                    >
-                      {t.settings}
-                    </button>
-                    {user && (
-                      <button
-                        type="button"
-                        onClick={() => { setShowDash(true); setShowMoreMenu(false); }}
-                        className="w-full text-left px-3.5 py-2 hover:bg-slate-100 cursor-pointer"
-                      >
-                        {t.dashboard}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+              <a href="/frame" onClick={openFrames} aria-current={isFramesPage ? 'page' : undefined} className={headerNavItem}>
+                {lang === 'bn' ? 'ফ্রেম' : 'Frames'}
+              </a>
+              <a href="/about" onClick={openAbout} aria-current={isAboutPage ? 'page' : undefined}
+                className={headerNavItem}>
+                {lang === 'bn' ? 'পরিচিতি' : 'About'}
+              </a>
+              <select aria-label={lang === 'bn' ? 'স্টিকার ক্যাটাগরি' : 'Sticker category'}
+                value={activeCategory || ''}
+                onChange={event => openCategory(event.target.value)}
+                className="min-h-9 max-w-40 cursor-pointer rounded-md border border-white/20 bg-[#0b192c] px-2 text-xs font-semibold text-slate-100 hover:border-emerald-300 focus-visible:outline-2 focus-visible:outline-emerald-200">
+                <option value="" disabled>{lang === 'bn' ? 'ক্যাটাগরি' : 'Categories'}</option>
+                {categories.map(category => <option key={category} value={category}>{category}</option>)}
+              </select>
             </nav>
           </div>
 
@@ -971,7 +1091,7 @@ export default function App() {
             </button>
 
             <button
-              onClick={() => openAuthFor('admin')}
+              onClick={() => isAdmin ? goToAdmin() : openAuthFor('admin')}
               title={t.admin}
               className={`px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 cursor-pointer border ${
                 isAdmin
@@ -1023,33 +1143,59 @@ export default function App() {
         </div>
       </header>
 
-      {activeProductSlug ? (
+      {isFramesPage ? (
+        <FramesPage catalog={frameCatalog} catalogError={frameCatalogError} lang={lang} labels={t}
+          sizes={PHOTO_SIZES} getSizePrice={getSizePrice} addToCart={addToCart} orderNow={placeOrderNow} />
+      ) : isAboutPage ? (
+        <AboutPage lang={lang} onShop={event => {
+          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          resetHome();
+        }} />
+      ) : isAdminPage ? (
+        <AdminDashboard
+          isAdmin={isAdmin} lang={lang} onLogin={() => openAuthFor('admin')}
+          onBack={event => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            returnToStore();
+          }}
+          onConfirmed={order => setSqlOrders(previous => previous.map(item =>
+            item._id === order._id ? { ...item, status: order.orderStatus } : item
+          ))}
+        />
+      ) : activeProductSlug ? (
         <ProductPage
           key={activeProduct?.slug || activeProductSlug + '-loading'}
-          item={activeProduct} loading={catalogLoading} failed={catalogError} lang={lang} t={t}
+          item={activeProduct} catalog={frameCatalog} loading={catalogLoading} failed={catalogError} lang={lang} t={t}
           sizes={PHOTO_SIZES} getSizePrice={getSizePrice}
           goBack={event => {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
-            leaveProduct();
+            returnToStore();
           }}
           addToCart={addToCart} orderNow={placeOrderNow} user={user} onLogin={() => openAuthFor('login')}
           editPhoto={isAdmin && activeProduct ? () => startAdminPhotoEdit(activeProduct._id, activeProduct.image) : null}
         />
       ) : (
         <>
+      {!activeCategorySlug && (<>
+      {!isCustomSizePage && (
       <div className="bg-[#f4f7fb] border-b border-slate-200/80 py-7 px-4">
         <div className="max-w-4xl mx-auto text-center space-y-4">
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0b192c] tracking-tight">
             {t.heroTitle}
           </h1>
 
-          <div className="max-w-3xl mx-auto bg-white rounded-lg border border-slate-300 flex items-center overflow-hidden">
+          <form role="search" onSubmit={event => {
+            event.preventDefault();
+            document.getElementById('catalog-results')?.scrollIntoView({ block: 'start' });
+          }} className="max-w-3xl mx-auto bg-white rounded-lg border border-slate-300 flex items-center overflow-hidden">
             <div className="relative shrink-0 self-stretch border-r border-slate-200 bg-slate-50">
               <select
                 aria-label={lang === 'bn' ? 'প্রিন্টের ধরন' : 'Print type'}
-                value={viewMode}
-                onChange={event => setViewMode(event.target.value)}
+                value="store"
+                onChange={event => { if (event.target.value === 'custom') openCustomSize(); }}
                 className="h-full cursor-pointer appearance-none rounded-l-lg bg-transparent py-3 pl-3 pr-7 text-xs font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 sm:pl-3.5"
               >
                 <option value="store">{t.prints}</option>
@@ -1058,37 +1204,42 @@ export default function App() {
               <span aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-600">▾</span>
             </div>
             <input
-              type="text"
+              type="search"
+              aria-label={t.searchPlaceholder}
               value={q}
-              onChange={(e) => { setViewMode('store'); setQ(e.target.value); }}
+              onChange={event => {
+                setQ(event.target.value);
+                setCurrentPage(1);
+              }}
               placeholder={t.searchPlaceholder}
               className="min-w-0 flex-1 px-3 py-3 text-xs text-slate-900 focus:outline-none sm:px-4 sm:text-sm"
             />
             <button
-              type="button"
-              onClick={() => setViewMode('store')}
+              type="submit"
               className="px-5 py-3 bg-[#12a150] hover:bg-emerald-600 text-white text-xs font-extrabold cursor-pointer shrink-0"
             >
               {t.searchBtn}
             </button>
-          </div>
+          </form>
 
           <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-600">
             <span className="font-bold text-slate-800">{t.quickSizes}</span>
-            <button onClick={() => { leaveProduct(); setViewMode('custom'); }} className="underline hover:text-[#12a150] cursor-pointer">
+            <button onClick={openCustomSize} className="underline hover:text-[#12a150] cursor-pointer">
               {t.originalSize}
             </button>
             <span>•</span>
-            <button onClick={() => { leaveProduct(); setViewMode('store'); setCat('Country Stickers'); }} className="underline hover:text-[#12a150] cursor-pointer">
+            <button onClick={() => openCategory('Country Stickers')} className="underline hover:text-[#12a150] cursor-pointer">
               Country Stickers
             </button>
             <span>•</span>
-            <button onClick={() => { setViewMode('store'); setCat('Natural Stickers'); }} className="underline hover:text-[#12a150] cursor-pointer">
+            <button onClick={() => openCategory('Natural Stickers')} className="underline hover:text-[#12a150] cursor-pointer">
               Natural Stickers (200)
             </button>
           </div>
         </div>
       </div>
+
+      )}
 
       {notice && (
         <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
@@ -1099,6 +1250,7 @@ export default function App() {
         </div>
       )}
 
+      {!isCustomSizePage && (
       <section className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6">
         <div className="rounded-xl bg-[#eef6ff] border border-sky-100 p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="max-w-xl space-y-2.5">
@@ -1113,28 +1265,10 @@ export default function App() {
             </p>
             <div className="pt-2 flex flex-wrap items-center gap-3">
               <button
-                onClick={() => { leaveProduct(); setViewMode('custom'); }}
+                onClick={openCustomSize}
                 className="px-4 py-2.5 rounded-lg bg-[#12a150] hover:bg-emerald-600 text-white font-extrabold text-xs transition cursor-pointer"
               >
                 {t.uploadCustomBtn}
-              </button>
-              <button
-                onClick={() => setShowGPT(true)}
-                className="px-4 py-2.5 rounded-lg bg-white hover:bg-slate-50 text-[#0b192c] border border-slate-300 font-bold text-xs transition cursor-pointer"
-              >
-                {t.gpt}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowFounderModal(true)}
-                className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white hover:bg-slate-50 border border-sky-200 shadow-2xs transition cursor-pointer"
-              >
-                <img
-                  src={ownerBikeImg}
-                  alt="Shamim"
-                  className="w-7 h-7 rounded-full object-cover object-top border border-slate-300"
-                />
-                <span className="text-[11px] font-bold text-[#0b192c]">Shamim • Founder</span>
               </button>
             </div>
           </div>
@@ -1158,32 +1292,34 @@ export default function App() {
           </div>
         </div>
       </section>
+      )}
+
+      </>)}
 
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-7 flex-1">
-        {viewMode === 'store' ? (
+        {!isCustomSizePage ? (
           <>
-            <div className="flex items-center justify-between gap-3 mb-5 overflow-x-auto pb-1">
-              <div className="flex items-center gap-2">
-                {categories.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setCat(c)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-                      cat === c
-                        ? 'bg-[#0b192c] text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
+            <div id="catalog-results" className="mb-5 flex scroll-mt-24 flex-wrap items-center justify-between gap-2">
+              {activeCategorySlug && (
+                <h1 className="text-3xl font-extrabold text-[#0b192c]">
+                  {activeCategory === 'All' ? (lang === 'bn' ? 'সব ক্যাটাগরি' : 'All categories')
+                    : activeCategory || (catalogLoading ? (lang === 'bn' ? 'ক্যাটাগরি লোড হচ্ছে…' : 'Loading category…')
+                      : (lang === 'bn' ? 'ক্যাটাগরি পাওয়া যায়নি' : 'Category not found'))}
+                </h1>
+              )}
               <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
                 {catalogError
                   ? (lang === 'bn' ? 'স্টিকার তালিকা লোড করা যায়নি।' : 'Could not load the sticker catalog.')
                   : <>{filteredPhotos.length} {t.itemsCount} • {t.pageLabel} {safeCurrentPage}/{totalPages}</>}</span>
             </div>
 
+            {(activeCategorySlug || q.trim()) && !catalogLoading && !catalogError && filteredPhotos.length === 0 && (
+              <p className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">
+                {activeCategorySlug
+                  ? (lang === 'bn' ? 'এই ক্যাটাগরিতে এখন কোনো পণ্য নেই।' : 'There are no products in this category yet.')
+                  : (lang === 'bn' ? 'এই সার্চে কোনো পণ্য পাওয়া যায়নি।' : 'No products match your search.')}
+              </p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {paginatedPhotos.map((it) => (
                 <article
@@ -1294,124 +1430,46 @@ export default function App() {
             )}
           </>
         ) : (
-          <form onSubmit={createCustomPhotoItem} className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 space-y-6">
-            <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-7">
+            <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-lg font-extrabold text-[#0b192c]">{t.customFormTitle}</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {t.customFormDesc}
-                </p>
+                <h1 className="text-2xl font-extrabold text-[#0b192c] sm:text-3xl">{t.customFormTitle}</h1>
+                <p className="mt-1 text-sm text-slate-600">{t.customFormDesc}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setViewMode('store')}
-                className="px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 cursor-pointer shrink-0"
-              >
+              <button type="button" onClick={resetHome} className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold hover:bg-slate-200">
                 {t.backToStore}
               </button>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-3.5">
+            <FrameConfigurator
+              item={{ name: customTitle.trim() || t.customUploadedDefault, category: 'Custom Photo', price: getSizePrice(PHOTO_SIZES[0].label),
+                image: customImage, previewAlt: 'Custom Preview', note: bulkText, finish: 'Standard Print' }}
+              catalog={frameCatalog} lang={lang} labels={t} sizes={PHOTO_SIZES} getSizePrice={getSizePrice}
+              addToCart={addToCart} orderNow={placeOrderNow} requiresUpload>
+              <div className="mt-4 space-y-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">{t.customPhotoUpload}</label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleCustomFile}
-                    className="block w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-[#0d7a3c] hover:file:bg-emerald-100 cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">{t.photoTitleLabel}</label>
-                  <input
-                    type="text"
-                    value={customTitle}
-                    onChange={(e) => setCustomTitle(e.target.value)}
-                    placeholder={t.photoTitlePlaceholder}
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-xs"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">{t.photoSizeLabel}</label>
-                    <select
-                      value={customSize}
-                      onChange={(e) => setCustomSize(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold bg-white"
-                    >
-                      {PHOTO_SIZES.map((sz) => (
-                        <option key={sz.id} value={sz.label}>
-                          {sz.label} — ৳{sz.price}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">{t.qtyLabel}</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={customQty}
-                      onChange={(e) => setCustomQty(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                    />
+                  <p className="mb-1 text-sm font-semibold">{t.customPhotoUpload}</p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <input ref={customFileInput} type="file" accept="image/*" onChange={handleCustomFile} hidden />
+                    <button type="button" onClick={() => customFileInput.current?.click()} aria-describedby="custom-photo-filename"
+                      className="shrink-0 cursor-pointer rounded-lg bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-700 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
+                      {lang === 'bn' ? 'ফাইল বেছে নিন' : 'Choose File'}
+                    </button>
+                    <span id="custom-photo-filename" className="min-w-0 truncate text-xs text-slate-600" aria-live="polite" title={customFileName || undefined}>
+                      {customFileName || (lang === 'bn' ? 'কোনো ফাইল বাছাই করা হয়নি' : 'No file chosen')}
+                    </span>
                   </div>
                 </div>
+                <label className="block text-sm font-semibold">{t.photoTitleLabel}
+                  <input type="text" value={customTitle} onChange={event => setCustomTitle(event.target.value)}
+                    placeholder={t.photoTitlePlaceholder} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                </label>
+                <label className="block text-sm font-semibold">{t.printNoteLabel}
+                  <textarea rows={2} maxLength={500} value={bulkText} onChange={event => setBulkText(event.target.value)}
+                    placeholder={t.printNotePlaceholder} className="mt-1 block w-full resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                </label>
               </div>
-
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 flex flex-col items-center justify-center min-h-[220px]">
-                {customImage ? (
-                  <img src={customImage} alt="Custom Preview" className="max-h-52 rounded-lg object-contain" />
-                ) : (
-                  <div className="text-center text-xs text-slate-500">
-                    {t.previewEmpty}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
-              <button
-                type="submit"
-                className="px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-              >
-                {t.addToCart} (৳{getSizePrice(customSize) * customQty})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!customImage) {
-                    setNotice(t.selectCustomFirst);
-                    return;
-                  }
-                  placeOrderNow({
-                    name: customTitle.trim() || t.customUploadedDefault,
-                    size: customSize,
-                    price: getSizePrice(customSize),
-                    qty: customQty,
-                    image: customImage
-                  });
-                }}
-                className="px-5 py-2.5 rounded-lg bg-[#12a150] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
-              >
-                {t.orderNow}
-              </button>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 space-y-2">
-              <label className="block text-xs font-bold text-slate-700">{t.printNoteLabel}</label>
-              <textarea
-                rows={2}
-                value={bulkText}
-                onChange={(e) => setBulkText(e.target.value)}
-                placeholder={t.printNotePlaceholder}
-                className="w-full rounded-lg border border-slate-300 p-3 text-xs"
-              />
-            </div>
-          </form>
+            </FrameConfigurator>
+          </section>
         )}
       </main>
         </>
@@ -1424,6 +1482,9 @@ export default function App() {
             <button onClick={() => window.location.hash = '/cart'} className="hover:text-white cursor-pointer">{t.cart} ({totalCartCount})</button>
             <button onClick={() => setShowSet(true)} className="hover:text-white cursor-pointer">{t.settings}</button>
             <button onClick={() => setShowGPT(true)} className="hover:text-white cursor-pointer">{t.gpt}</button>
+            <button type="button" onClick={() => setShowReport(true)} className="hover:text-white cursor-pointer">
+              {lang === 'bn' ? 'সমস্যা জানান' : 'Report an issue'}
+            </button>
             {user && <button onClick={() => setShowDash(true)} className="hover:text-white cursor-pointer">{t.dashboard}</button>}
           </div>
         </div>
@@ -1642,65 +1703,11 @@ export default function App() {
         </div>
       )}
 
-      {showFounderModal && (
-        <div
-          onClick={() => setShowFounderModal(false)}
-          className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200"
-          >
-            <div className="px-5 py-4 bg-[#0b192c] text-white flex items-center justify-between">
-              <h3 className="font-extrabold text-sm">
-                {lang === 'bn' ? 'ফাউন্ডার ও স্টুডিও প্রোফাইল' : 'Founder & Studio Profile'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowFounderModal(false)}
-                className="text-xs font-bold cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="flex items-center gap-4">
-                <img
-                  src={ownerBikeImg}
-                  alt="Shamim"
-                  className="w-20 h-20 rounded-xl object-cover object-top border border-slate-200 shadow-xs shrink-0"
-                />
-                <div className="space-y-1">
-                  <div className="text-base font-extrabold text-[#0b192c]">Shamim</div>
-                  <div className="text-xs font-bold text-[#12a150]">
-                    {lang === 'bn' ? 'ফাউন্ডার • চিত্রকোনা স্টুডিও' : 'Founder • ChitroKona Studio'}
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {lang === 'bn'
-                      ? 'কাস্টম ফটো প্রিন্ট, অরিজিনাল সাইজ ও ওয়াটারপ্রুফ স্টিকার স্টুডিও।'
-                      : 'Custom photo prints, original sizes & waterproof sticker studio.'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => { setShowFounderModal(false); leaveProduct(); setViewMode('custom'); }}
-                  className="px-4 py-2 rounded-lg bg-[#12a150] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
-                >
-                  {t.uploadCustomBtn}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowFounderModal(false)}
-                  className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
-                >
-                  {t.cancelBtn}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {showReport && (
+        <ReportForm lang={lang} user={user} onClose={() => setShowReport(false)} onLogin={() => {
+          setShowReport(false);
+          openAuthFor('login');
+        }} />
       )}
 
       {showPasswordReset && (
@@ -1732,7 +1739,11 @@ export default function App() {
                 type="email"
                 required
                 value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
+                onChange={(e) => {
+                  setAuthEmail(e.target.value);
+                  setAuthError('');
+                  setShowCustomerLogin(false);
+                }}
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-xs"
               />
             </div>
@@ -1748,8 +1759,10 @@ export default function App() {
                   onChange={(e) => {
                     setAuthPassword(e.target.value);
                     if (authError) setAuthError('');
+                    setShowCustomerLogin(false);
                   }}
                   minLength={authMode === 'signup' ? 6 : undefined}
+                  aria-describedby={authMode === 'signup' ? 'signup-password-hint' : undefined}
                   placeholder={t.passwordPlaceholder}
                   className="w-full rounded-lg border border-slate-300 pl-3.5 pr-10 py-2 text-xs"
                 />
@@ -1765,6 +1778,9 @@ export default function App() {
               </div>
             </div>
             {authMode === 'signup' && (
+              <p id="signup-password-hint" className="text-xs text-slate-600">{signupPasswordHint}</p>
+            )}
+            {authMode === 'signup' && (
               <>
                 <label className="block text-xs font-bold">
                   {lang === 'bn' ? 'নাম' : 'Name'}
@@ -1774,11 +1790,6 @@ export default function App() {
                 <label className="block text-xs font-bold">
                   {lang === 'bn' ? 'ফোন' : 'Phone'}
                   <input required type="tel" value={authPhone} onChange={e => setAuthPhone(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-xs" />
-                </label>
-                <label className="block text-xs font-bold">
-                  {lang === 'bn' ? 'অ্যাডমিন কোড (ঐচ্ছিক)' : 'Admin code (optional)'}
-                  <input type="password" value={authAdminSecret} onChange={e => setAuthAdminSecret(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-xs" />
                 </label>
               </>
@@ -1795,6 +1806,16 @@ export default function App() {
             {authError && (
               <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
                 {authError}
+                {showCustomerLogin && (
+                  <button type="button" className="mt-2 block text-sm font-semibold text-emerald-800 underline"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setAuthError('');
+                      setShowCustomerLogin(false);
+                    }}>
+                    {lang === 'bn' ? 'সাধারণ লগইনে যান' : 'Switch to regular login'}
+                  </button>
+                )}
               </div>
             )}
             <button

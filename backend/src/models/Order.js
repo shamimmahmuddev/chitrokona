@@ -30,7 +30,7 @@ export default {
         !Array.isArray(items) || !items.length) {
       throw new Error('Invalid order details');
     }
-    const orderItems = items.map(({ sticker, title, image, price, quantity = 1, size = '3x3 inch', finish = 'Matte', isCustom = false }) => {
+    const orderItems = items.map(({ sticker, title, image, price, quantity = 1, size = '3x3 inch', finish = 'Matte', isCustom = false, configuration }) => {
       price = price == null ? NaN : Number(price);
       quantity = Number(quantity);
       if (typeof title !== 'string' || !title || typeof image !== 'string' || !image ||
@@ -39,6 +39,7 @@ export default {
       }
       return {
         _id: randomBytes(12).toString('hex'), sticker, title, image, price, quantity, size, finish, isCustom,
+        ...(configuration ? { configuration } : {}),
       };
     });
     const [row] = await query(`
@@ -68,7 +69,7 @@ export default {
     return rows.map(toOrder);
   },
 
-  async updateStatus(id, { orderStatus, paymentStatus }) {
+  async updateStatus(id, { orderStatus, paymentStatus }, expectedStatus = null) {
     if ((orderStatus && !orderStatuses.includes(orderStatus)) ||
         (paymentStatus && !paymentStatuses.includes(paymentStatus))) {
       throw new Error('Invalid order or payment status');
@@ -80,7 +81,8 @@ export default {
           '$.paymentInfo.paymentStatus', COALESCE(@paymentStatus, JSON_VALUE(details, '$.paymentInfo.paymentStatus'))
         ), updatedAt = SYSUTCDATETIME()
       OUTPUT inserted.* WHERE id = @id
-    `, { id, orderStatus: orderStatus || null, paymentStatus: paymentStatus || null });
+        AND (@expectedStatus IS NULL OR JSON_VALUE(details, '$.orderStatus') = @expectedStatus)
+    `, { id, orderStatus: orderStatus || null, paymentStatus: paymentStatus || null, expectedStatus });
     return row && toOrder(row);
   },
 };

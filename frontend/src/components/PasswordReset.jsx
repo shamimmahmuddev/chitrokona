@@ -1,5 +1,28 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import API from '../api';
+
+function PasswordField({ label, fieldName, value, onChange, minLength, bn }) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  const Icon = visible ? EyeOff : Eye;
+  const action = visible ? (bn ? 'লুকাও' : 'Hide') : (bn ? 'দেখাও' : 'Show');
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-semibold">{label}</label>
+      <div className="relative mt-1">
+        <input id={id} type={visible ? 'text' : 'password'} required minLength={minLength}
+          autoComplete="new-password" value={value} onChange={event => onChange(event.target.value)}
+          className="w-full rounded-lg border border-slate-300 py-2 pl-3 pr-12" />
+        <button type="button" aria-controls={id} aria-label={bn ? fieldName + ' ' + action : action + ' ' + fieldName}
+          onClick={() => setVisible(current => !current)}
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg text-slate-600 hover:bg-slate-100 hover:text-emerald-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-700">
+          <Icon aria-hidden="true" className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function PasswordReset({ standalone = false, token, close, lang }) {
   const [email, setEmail] = useState('');
@@ -61,16 +84,12 @@ export default function PasswordReset({ standalone = false, token, close, lang }
           </p>
         ) : standalone ? (
           <>
-            <label className="block text-sm font-semibold">
-              {bn ? 'নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)' : 'New password (at least 8 characters)'}
-              <input type="password" required minLength={8} autoComplete="new-password"
-                className={inputStyle} value={password} onChange={event => setPassword(event.target.value)} />
-            </label>
-            <label className="block text-sm font-semibold">
-              {bn ? 'নতুন পাসওয়ার্ড আবার দাও' : 'Confirm new password'}
-              <input type="password" required autoComplete="new-password" className={inputStyle}
-                value={confirmation} onChange={event => setConfirmation(event.target.value)} />
-            </label>
+            <PasswordField bn={bn} minLength={8} value={password} onChange={setPassword}
+              label={bn ? 'নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)' : 'New password (at least 8 characters)'}
+              fieldName={bn ? 'নতুন পাসওয়ার্ড' : 'new password'} />
+            <PasswordField bn={bn} value={confirmation} onChange={setConfirmation}
+              label={bn ? 'নতুন পাসওয়ার্ড আবার দাও' : 'Confirm new password'}
+              fieldName={bn ? 'কনফার্ম পাসওয়ার্ড' : 'confirmation password'} />
           </>
         ) : (
           <label className="block text-sm font-semibold">
